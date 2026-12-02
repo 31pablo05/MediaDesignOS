@@ -1,0 +1,451 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { api } from '../data/api'
+import { STAGE_LABEL, stageLabel } from '../lib/labels'
+import { TABLES, type CalEvent, type Client, type DB, type Deal, type Idea, type Member, type OutputStatus, type Payment, type Project, type Stage, type TableName, type Tables, type Task, type TaskLink } from '../lib/types'
+import Login from '../pages/Login'
+import { LogoMark } from '../components/ui'
+
+type Toast = { id: number; message: string; tone: 'ok' | 'error' }
+
+export interface TaskDraft extends Partial<Task> {}
+
+interface Ctx {
+  mode: 'demo' | 'supabase'
+  userId: string
+  me: Member
+  members: Member[]
+  online: string[]
+  workspaceId: string
+  db: DB
+  member: (id: string | null | undefined) => Member | undefined
+  clientName: (id: string | null | undefined) => string
+  // UI
+  openTaskId: string | null
+  openTask: (id: string | null) => void
+  taskDraft: TaskDraft | null
+  newTask: (defaults?: TaskDraft) => void
+  closeTaskForm: () => void
+  paletteOpen: boolean
+  setPaletteOpen: (v: boolean) => void
+  toast: (message: string, tone?: 'ok' | 'error') => void
+  toasts: Toast[]
+  signOut: () => Promise<void>
+  resetDemo: () => Promise<void>
+  actions: ReturnType<typeof buildActions>
+}
+
+const AppContext = createContext<Ctx | null>(null)
+
+export function useApp(): Ctx {
+  const ctx = useContext(AppContext)
+  if (!ctx) throw new Error('useApp fuera de AppProvider')
+  return ctx
+}
+
+const emptyDB = (): DB => Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as DB
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [userId, setUserId] = useState<string | null | undefined>(undefined)
+
+  useEffect(() => {
+    api.getUserId().then(setUserId)
+    return api.onAuthChange(setUserId)
+  }, [])
+
+  if (userId === undefined) return <Splash text="Cargando…" />
+  if (userId === null) return <Login />
+  return (
+    <Workspace key={userId} userId={userId}>
+      {children}
+    </Workspace>
+  )
+}
+
+function Workspace({ userId, children }: { userId: string; children: ReactNode }) {
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null)
+  const [members, setMembers] = useState<Member[]>([])
+  const [db, setDb] = useState<DB>(emptyDB)
+  const [error, setError] = useState<string | null>(null)
+  const [online, setOnline] = useState<string[]>([])
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null)
+  const [taskDraft, setTaskDraft] = useState<TaskDraft | null>(null)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [toasts, setToasts] = useState<Toast[]>([])
+  const toastId = useRef(0)
+
+  const toast = useCallback((message: string, tone: 'ok' | 'error' = 'ok') => {
+    const id = ++toastId.current
+    setToasts((t) => [...t, { id, message, tone }])
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3800)
+  }, [])
+
+  // Carga inicial
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      try {
+        const w = await api.loadWorkspace(userId)
+        const all = await api.loadAll(w.workspaceId)
+        if (!alive) return
+        setMembers(w.members)
+        setWorkspaceId(w.workspaceId)
+        setDb(all)
+      } catch (e) {
+        if (alive) setError(e instanceof Error ? e.message : 'No se pudo cargar el workspace')
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [userId])
+
+  // Tiempo real: cuando el otro cambia algo, se recarga esa tabla
+  useEffect(() => {
+    if (!workspaceId) return
+    const timers = new Map<string, ReturnType<typeof setTimeout>>()
+    const off = api.subscribe(workspaceId, (table) => {
+      clearTimeout(timers.get(table))
+      timers.set(
+        table,
+        setTimeout(async () => {
+          try {
+            if (table === '*') setDb(await api.loadAll(workspaceId))
+            else {
+              const rows = await api.loadTable(table, workspaceId)
+              setDb((d) => ({ ...d, [table]: rows }))
+            }
+          } catch {
+            /* se reintenta en el próximo cambio */
+          }
+        }, 200),
+      )
+    })
+    const offPresence = api.presence(workspaceId, userId, setOnline)
+    return () => {
+      off()
+      offPresence()
+      timers.forEach(clearTimeout)
+    }
+  }, [workspaceId, userId])
+
+  // Atajo global Ctrl/Cmd + K
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setPaletteOpen((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const ctx = useMemo<Ctx | null>(() => {
+    if (!workspaceId) return null
+    const me = members.find((m) => m.id === userId) ?? { id: userId, name: 'Yo', role: 'member' as const }
+    const member = (id: string | null | undefined) => members.find((m) => m.id === id)
+    const clientName = (id: string | null | undefined) => db.clients.find((c) => c.id === id)?.name ?? ''
+
+    const store = {
+      async insert<T extends TableName>(table: T, row: Partial<Tables[T]>): Promise<Tables[T]> {
+        const created = await api.insert(table, row, workspaceId)
+        setDb((d) => ({ ...d, [table]: [...(d[table] as { id: string }[]).filter((r) => r.id !== created.id), created] }))
+        return created
+      },
+      async update<T extends TableName>(table: T, id: string, patch: Partial<Tables[T]>) {
+        setDb((d) => ({ ...d, [table]: (d[table] as { id: string }[]).map((r) => (r.id === id ? { ...r, ...patch } : r)) }))
+        try {
+          await api.update(table, id, patch)
+        } catch (e) {
+          toast(e instanceof Error ? e.message : 'No se pudo guardar', 'error')
+          const rows = await api.loadTable(table, workspaceId)
+          setDb((d) => ({ ...d, [table]: rows }))
+        }
+      },
+      async remove(table: TableName, id: string) {
+        setDb((d) => ({ ...d, [table]: (d[table] as { id: string }[]).filter((r) => r.id !== id) }))
+        await api.remove(table, id)
+      },
+    }
+
+    return {
+      mode: api.mode,
+      userId,
+      me,
+      members,
+      online,
+      workspaceId,
+      db,
+      member,
+      clientName,
+      openTaskId,
+      openTask: setOpenTaskId,
+      taskDraft,
+      newTask: (defaults = {}) => setTaskDraft(defaults),
+      closeTaskForm: () => setTaskDraft(null),
+      paletteOpen,
+      setPaletteOpen,
+      toast,
+      toasts,
+      signOut: () => api.signOut(),
+      resetDemo: async () => {
+        api.resetDemo?.()
+        setDb(await api.loadAll(workspaceId))
+        toast('Datos de ejemplo reiniciados')
+      },
+      actions: buildActions({ db, me, members, store, toast }),
+    }
+  }, [workspaceId, members, userId, db, online, openTaskId, taskDraft, paletteOpen, toasts, toast])
+
+  if (error) return <Splash text={error} error />
+  if (!ctx) return <Splash text="Cargando MediaDesign OS…" />
+  return <AppContext.Provider value={ctx}>{children}</AppContext.Provider>
+}
+
+// =====================================================================
+// ACCIONES — acá vive la lógica del flujo de trabajo
+// =====================================================================
+
+interface ActionDeps {
+  db: DB
+  me: Member
+  members: Member[]
+  store: {
+    insert<T extends TableName>(table: T, row: Partial<Tables[T]>): Promise<Tables[T]>
+    update<T extends TableName>(table: T, id: string, patch: Partial<Tables[T]>): Promise<void>
+    remove(table: TableName, id: string): Promise<void>
+  }
+  toast: (m: string, tone?: 'ok' | 'error') => void
+}
+
+function buildActions({ db, me, members, store, toast }: ActionDeps) {
+  const log = (entity_type: string, entity_id: string, action: string, title: string) =>
+    store.insert('activity_log', { user_id: me.id, entity_type, entity_id, action, metadata: { title } }).catch(() => {})
+
+  const notify = (userId: string | null | undefined, type: string, entityId: string, message: string) => {
+    if (!userId || userId === me.id) return
+    store.insert('notifications', { user_id: userId, type, entity_type: 'task', entity_id: entityId, message, read_at: null }).catch(() => {})
+  }
+
+  /** Con dos integrantes, el revisor por defecto es "el otro". */
+  const otherMember = (id: string | null | undefined) => {
+    const others = members.filter((m) => m.id !== id)
+    return others.length === 1 ? others[0].id : null
+  }
+
+  const canReview = (task: Task) => task.reviewer_id === me.id || me.role === 'admin'
+
+  const actions = {
+    canReview,
+    isException: (task: Task) => task.reviewer_id !== me.id,
+
+    async createTask(input: Partial<Task>) {
+      const area = input.area ?? (input.client_id ? 'client_work' : 'internal')
+      const task = await store.insert('tasks', {
+        client_id: null, project_id: null, deal_id: null,
+        type: 'otro', priority: 'media', requires_review: true,
+        stage: 'pendiente', output_status: 'sin_programar', blocked: false,
+        due_date: null, scheduled_at: null, current_version: 1,
+        assignee_id: me.id, reviewer_id: null,
+        ...input,
+        area,
+        created_by: me.id,
+        updated_by: me.id,
+      })
+      log('task', task.id, 'creó', task.title)
+      if (task.assignee_id && task.assignee_id !== me.id) {
+        notify(task.assignee_id, 'assigned', task.id, `${me.name} te asignó "${task.title}"`)
+      }
+      return task
+    },
+
+    async updateTask(task: Task, patch: Partial<Task>) {
+      await store.update('tasks', task.id, { ...patch, updated_by: me.id })
+      if (patch.assignee_id && patch.assignee_id !== task.assignee_id) {
+        notify(patch.assignee_id, 'assigned', task.id, `${me.name} te asignó "${task.title}"`)
+      }
+    },
+
+    async deleteTask(task: Task) {
+      await store.remove('tasks', task.id)
+      toast('Tarea eliminada')
+    },
+
+    async moveTask(task: Task, stage: Stage) {
+      if (task.stage === stage) return
+      if (stage === 'revision') return actions.sendToReview(task)
+      if (stage === 'aprobado') {
+        if (!task.requires_review) return actions.complete(task)
+        if (task.stage !== 'revision') {
+          toast('Primero tiene que pasar por Revisión', 'error')
+          return
+        }
+        if (!canReview(task)) {
+          toast('Solo quien revisa puede aprobar', 'error')
+          return
+        }
+        if (task.reviewer_id !== me.id) {
+          toast('Abrí la tarea para aprobarla como excepción', 'error')
+          return
+        }
+        return actions.approve(task)
+      }
+      await store.update('tasks', task.id, { stage, updated_by: me.id })
+      log('task', task.id, `movió a ${STAGE_LABEL[stage]}`, task.title)
+    },
+
+    async complete(task: Task) {
+      await store.update('tasks', task.id, { stage: 'aprobado', updated_by: me.id })
+      log('task', task.id, 'completó', task.title)
+      toast(`"${task.title}" completada`)
+    },
+
+    async sendToReview(task: Task) {
+      if (!task.requires_review) return actions.complete(task)
+      const author = task.assignee_id ?? me.id
+      const reviewer = task.reviewer_id && task.reviewer_id !== author ? task.reviewer_id : otherMember(author)
+      if (!reviewer) {
+        toast('Elegí quién revisa antes de enviar', 'error')
+        return
+      }
+      await store.update('tasks', task.id, { stage: 'revision', reviewer_id: reviewer, updated_by: me.id })
+      notify(reviewer, 'review_requested', task.id, `${me.name} te envió "${task.title}" (v${task.current_version}) a revisión`)
+      log('task', task.id, 'envió a revisión', task.title)
+      toast(`Enviada a revisión — ${members.find((m) => m.id === reviewer)?.name ?? ''}`)
+    },
+
+    async approve(task: Task, exceptionReason?: string) {
+      const exception = task.reviewer_id !== me.id
+      if (exception && me.role !== 'admin') {
+        toast('Solo un admin puede aprobar en lugar del revisor', 'error')
+        return
+      }
+      await store.insert('task_reviews', {
+        task_id: task.id, version: task.current_version, reviewer_id: me.id,
+        decision: 'aprobado', comment: exceptionReason ?? null, is_exception: exception,
+      })
+      await store.update('tasks', task.id, { stage: 'aprobado', updated_by: me.id })
+      notify(task.assignee_id, 'approved', task.id, `${me.name} aprobó "${task.title}"`)
+      if (task.created_by !== task.assignee_id) notify(task.created_by, 'approved', task.id, `${me.name} aprobó "${task.title}"`)
+      log('task', task.id, exception ? 'aprobó (excepción)' : 'aprobó', task.title)
+      toast(`"${task.title}" aprobada`)
+    },
+
+    async requestChanges(task: Task, comment: string) {
+      if (!canReview(task)) {
+        toast('Solo quien revisa puede pedir cambios', 'error')
+        return
+      }
+      await store.insert('task_reviews', {
+        task_id: task.id, version: task.current_version, reviewer_id: me.id,
+        decision: 'cambios_solicitados', comment, is_exception: task.reviewer_id !== me.id,
+      })
+      await store.update('tasks', task.id, { stage: 'en_trabajo', current_version: task.current_version + 1, updated_by: me.id })
+      notify(task.assignee_id, 'changes_requested', task.id, `${me.name} pidió cambios en "${task.title}"`)
+      log('task', task.id, 'solicitó cambios en', task.title)
+      toast('Cambios solicitados')
+    },
+
+    async setBlocked(task: Task, blocked: boolean, reason?: string) {
+      await store.update('tasks', task.id, { blocked, blocked_reason: blocked ? reason ?? null : null, updated_by: me.id })
+      log('task', task.id, blocked ? 'bloqueó' : 'desbloqueó', task.title)
+    },
+
+    async setOutput(task: Task, output_status: OutputStatus, scheduled_at: string | null) {
+      await store.update('tasks', task.id, { output_status, scheduled_at, updated_by: me.id })
+    },
+
+    async addComment(task: Task, message: string) {
+      await store.insert('comments', { task_id: task.id, author_id: me.id, message })
+      const people = new Set([task.assignee_id, task.reviewer_id, task.created_by])
+      people.forEach((p) => notify(p, 'comment', task.id, `${me.name} comentó en "${task.title}"`))
+    },
+
+    addLink: (task: Task, link: Pick<TaskLink, 'type' | 'label' | 'url'>) =>
+      store.insert('task_links', { task_id: task.id, ...link }),
+    removeLink: (id: string) => store.remove('task_links', id),
+
+    // ---------- Clientes y proyectos ----------
+    async createClient(input: Partial<Client>) {
+      const c = await store.insert('clients', { status: 'activo', links: [], ...input })
+      log('client', c.id, 'agregó el cliente', c.name)
+      toast(`Cliente "${c.name}" creado`)
+      return c
+    },
+    updateClient: (id: string, patch: Partial<Client>) => store.update('clients', id, patch),
+    createProject: (input: Partial<Project>) => store.insert('projects', { status: 'activo', ...input }),
+    updateProject: (id: string, patch: Partial<Project>) => store.update('projects', id, patch),
+
+    // ---------- Ventas ----------
+    async createDeal(input: Partial<Deal>) {
+      const d = await store.insert('deals', { status: 'nuevo_contacto', owner_id: me.id, ...input })
+      log('deal', d.id, 'creó la oportunidad', d.name)
+      return d
+    },
+    updateDeal: (id: string, patch: Partial<Deal>) => store.update('deals', id, patch),
+
+    /** Venta ganada: crea cliente + proyecto y pasa las tareas previas al cliente nuevo. */
+    async winDeal(deal: Deal, projectName: string) {
+      const client = await store.insert('clients', { name: deal.company || deal.name, status: 'activo', service: deal.service ?? null, links: [] })
+      await store.insert('projects', { client_id: client.id, name: projectName || 'Proyecto inicial', status: 'activo' })
+      const related = db.tasks.filter((t) => t.deal_id === deal.id)
+      await Promise.all(related.map((t) => store.update('tasks', t.id, { client_id: client.id })))
+      await store.update('deals', deal.id, { status: 'ganada', client_id: client.id })
+      log('deal', deal.id, 'ganó la venta', deal.name)
+      toast(`¡Venta ganada! Cliente "${client.name}" creado${related.length ? ` y ${related.length} tarea(s) vinculadas` : ''}`)
+    },
+
+    // ---------- Calendario ----------
+    createEvent: (input: Partial<CalEvent>) => store.insert('events', input),
+    updateEvent: (id: string, patch: Partial<CalEvent>) => store.update('events', id, patch),
+    deleteEvent: (id: string) => store.remove('events', id),
+
+    // ---------- Cobros ----------
+    createPayment: (input: Partial<Payment>) => store.insert('payments', { status: 'pending', ...input }),
+    async markPaid(p: Payment) {
+      const d = new Date()
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      await store.update('payments', p.id, { status: 'paid', paid_at: iso })
+      toast('Cobro registrado')
+    },
+    deletePayment: (id: string) => store.remove('payments', id),
+
+    // ---------- Ideas ----------
+    createIdea: (input: Partial<Idea>) => store.insert('ideas', { created_by: me.id, converted_task_id: null, ...input }),
+    updateIdea: (id: string, patch: Partial<Idea>) => store.update('ideas', id, patch),
+    deleteIdea: (id: string) => store.remove('ideas', id),
+    async convertIdea(idea: Idea, taskInput: Partial<Task>) {
+      const task = await actions.createTask(taskInput)
+      await store.update('ideas', idea.id, { converted_task_id: task.id })
+      toast('Idea convertida en tarea')
+      return task
+    },
+
+    // ---------- Notificaciones ----------
+    markRead: (id: string) => store.update('notifications', id, { read_at: new Date().toISOString() }),
+    async markAllRead() {
+      const now = new Date().toISOString()
+      const mine = db.notifications.filter((n) => n.user_id === me.id && !n.read_at)
+      await Promise.all(mine.map((n) => store.update('notifications', n.id, { read_at: now })))
+    },
+
+    stageText: stageLabel,
+  }
+  return actions
+}
+
+function Splash({ text, error }: { text: string; error?: boolean }) {
+  return (
+    <div className="grid min-h-dvh place-items-center bg-[#0b1626] p-6 text-center">
+      <div>
+        <div className="mx-auto mb-5 w-fit"><LogoMark size={44} /></div>
+        <p className={error ? 'max-w-md text-rose-300' : 'text-slate-300'}>{text}</p>
+        {error && (
+          <button onClick={() => api.signOut()} className="mt-5 rounded-lg bg-white/10 px-4 py-2 text-sm text-white hover:bg-white/20">
+            Cerrar sesión
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}

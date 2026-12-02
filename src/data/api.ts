@@ -1,0 +1,260 @@
+import { supabase } from '../lib/supabase'
+import { TABLES, type DB, type Member, type TableName, type Tables } from '../lib/types'
+import { buildDemoDB, DEMO_MEMBERS, DEMO_WORKSPACE } from './demoSeed'
+
+export interface Workspace {
+  workspaceId: string
+  members: Member[]
+}
+
+export interface Api {
+  mode: 'demo' | 'supabase'
+  getUserId(): Promise<string | null>
+  signIn(email: string, password: string): Promise<void>
+  signInDemo(userId: string): void
+  signOut(): Promise<void>
+  onAuthChange(cb: (userId: string | null) => void): () => void
+  loadWorkspace(userId: string): Promise<Workspace>
+  loadAll(workspaceId: string): Promise<DB>
+  loadTable<T extends TableName>(table: T, workspaceId: string): Promise<Tables[T][]>
+  insert<T extends TableName>(table: T, row: Partial<Tables[T]>, workspaceId: string): Promise<Tables[T]>
+  update<T extends TableName>(table: T, id: string, patch: Partial<Tables[T]>): Promise<void>
+  remove(table: TableName, id: string): Promise<void>
+  subscribe(workspaceId: string, onChange: (table: TableName | '*') => void): () => void
+  presence(workspaceId: string, userId: string, onChange: (online: string[]) => void): () => void
+  resetDemo?(): void
+}
+
+const emptyDB = (): DB => Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as DB
+
+// =====================================================================
+// MODO DEMO — todo vive en el localStorage del navegador.
+// Cada pestaña tiene su propio usuario (sessionStorage), así podés abrir
+// una pestaña como Pablo y otra como Yamila y ver cómo se sincronizan.
+// =====================================================================
+
+const DB_KEY = 'mdos-demo-db-v1'
+const USER_KEY = 'mdos-demo-user'
+
+function readDemo(): DB {
+  try {
+    const raw = localStorage.getItem(DB_KEY)
+    if (raw) return { ...emptyDB(), ...JSON.parse(raw) }
+  } catch {
+    /* ignore */
+  }
+  const fresh = buildDemoDB()
+  writeDemo(fresh)
+  return fresh
+}
+
+function writeDemo(db: DB) {
+  try {
+    localStorage.setItem(DB_KEY, JSON.stringify(db))
+  } catch {
+    /* ignore */
+  }
+}
+
+const demoListeners = new Set<(id: string | null) => void>()
+const localChange = new Set<(table: TableName | '*') => void>()
+
+const demoApi: Api = {
+  mode: 'demo',
+  async getUserId() {
+    try {
+      return sessionStorage.getItem(USER_KEY)
+    } catch {
+      return null
+    }
+  },
+  async signIn() {
+    throw new Error('En modo demo elegí un usuario.')
+  },
+  signInDemo(userId) {
+    try {
+      sessionStorage.setItem(USER_KEY, userId)
+    } catch {
+      /* ignore */
+    }
+    demoListeners.forEach((cb) => cb(userId))
+  },
+  async signOut() {
+    try {
+      sessionStorage.removeItem(USER_KEY)
+    } catch {
+      /* ignore */
+    }
+    demoListeners.forEach((cb) => cb(null))
+  },
+  onAuthChange(cb) {
+    demoListeners.add(cb)
+    return () => demoListeners.delete(cb)
+  },
+  async loadWorkspace() {
+    return { workspaceId: DEMO_WORKSPACE, members: DEMO_MEMBERS }
+  },
+  async loadAll() {
+    return readDemo()
+  },
+  async loadTable(table) {
+    return readDemo()[table]
+  },
+  async insert(table, row, workspaceId) {
+    const db = readDemo()
+    const full = {
+      id: crypto.randomUUID(),
+      created_at: new Date().toISOString(),
+      workspace_id: workspaceId,
+      ...row,
+    } as unknown as Tables[typeof table]
+    ;(db[table] as unknown[]).push(full)
+    writeDemo(db)
+    localChange.forEach((cb) => cb(table))
+    return full
+  },
+  async update(table, id, patch) {
+    const db = readDemo()
+    const rows = db[table] as unknown as { id: string }[]
+    const i = rows.findIndex((r) => r.id === id)
+    if (i >= 0) {
+      const extra = table === 'tasks' ? { updated_at: new Date().toISOString() } : {}
+      rows[i] = { ...rows[i], ...patch, ...extra }
+    }
+    writeDemo(db)
+    localChange.forEach((cb) => cb(table))
+  },
+  async remove(table, id) {
+    const db = readDemo()
+    ;(db[table] as unknown as { id: string }[]) = (db[table] as unknown as { id: string }[]).filter((r) => r.id !== id)
+    writeDemo(db)
+    localChange.forEach((cb) => cb(table))
+  },
+  subscribe(_ws, onChange) {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === DB_KEY) onChange('*')
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  },
+  presence(_ws, userId, onChange) {
+    onChange([userId])
+    return () => {}
+  },
+  resetDemo() {
+    writeDemo(buildDemoDB())
+    localChange.forEach((cb) => cb('*'))
+  },
+}
+
+// =====================================================================
+// MODO SUPABASE — base real, compartida entre Pablo y Yamila.
+// =====================================================================
+
+function sb() {
+  if (!supabase) throw new Error('Supabase no está configurado')
+  return supabase
+}
+
+const supabaseApi: Api = {
+  mode: 'supabase',
+  async getUserId() {
+    const { data } = await sb().auth.getSession()
+    return data.session?.user.id ?? null
+  },
+  async signIn(email, password) {
+    const { error } = await sb().auth.signInWithPassword({ email, password })
+    if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Email o contraseña incorrectos.' : error.message)
+  },
+  signInDemo() {},
+  async signOut() {
+    await sb().auth.signOut()
+  },
+  onAuthChange(cb) {
+    const { data } = sb().auth.onAuthStateChange((_e, session) => cb(session?.user.id ?? null))
+    return () => data.subscription.unsubscribe()
+  },
+  async loadWorkspace(userId) {
+    const { data: mine, error } = await sb()
+      .from('workspace_members')
+      .select('workspace_id')
+      .eq('user_id', userId)
+      .limit(1)
+    if (error) throw error
+    if (!mine || mine.length === 0) {
+      throw new Error('Tu usuario todavía no pertenece a ningún workspace. Corré supabase/alta-equipo.sql.')
+    }
+    const workspaceId = mine[0].workspace_id as string
+    const { data: rows, error: e2 } = await sb()
+      .from('workspace_members')
+      .select('user_id, role, profiles(name, avatar_url)')
+      .eq('workspace_id', workspaceId)
+    if (e2) throw e2
+    const members: Member[] = (rows ?? []).map((r) => {
+      const p = (Array.isArray(r.profiles) ? r.profiles[0] : r.profiles) as { name: string; avatar_url: string | null } | null
+      return { id: r.user_id as string, role: r.role as Member['role'], name: p?.name ?? 'Sin nombre', avatar_url: p?.avatar_url }
+    })
+    return { workspaceId, members }
+  },
+  async loadAll(workspaceId) {
+    const entries = await Promise.all(TABLES.map(async (t) => [t, await supabaseApi.loadTable(t, workspaceId)] as const))
+    return Object.fromEntries(entries) as unknown as DB
+  },
+  async loadTable(table, workspaceId) {
+    let q = sb().from(table).select('*').eq('workspace_id', workspaceId)
+    if (table === 'activity_log' || table === 'notifications') {
+      q = q.order('created_at', { ascending: false }).limit(300)
+    } else {
+      q = q.order('created_at', { ascending: true })
+    }
+    const { data, error } = await q
+    if (error) throw error
+    return (data ?? []) as never
+  },
+  async insert(table, row, workspaceId) {
+    const { data, error } = await sb().from(table).insert({ ...row, workspace_id: workspaceId }).select().single()
+    if (error) throw error
+    return data as never
+  },
+  async update(table, id, patch) {
+    const { error } = await sb().from(table).update(patch as never).eq('id', id)
+    if (error) throw error
+  },
+  async remove(table, id) {
+    const { error } = await sb().from(table).delete().eq('id', id)
+    if (error) throw error
+  },
+  subscribe(workspaceId, onChange) {
+    const channel = sb().channel(`mdos-data-${workspaceId}`)
+    for (const t of TABLES) {
+      channel.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: t, filter: `workspace_id=eq.${workspaceId}` },
+        () => onChange(t),
+      )
+    }
+    channel.subscribe()
+    return () => {
+      sb().removeChannel(channel)
+    }
+  },
+  presence(workspaceId, userId, onChange) {
+    const channel = sb().channel(`mdos-presence-${workspaceId}`, { config: { presence: { key: userId } } })
+    channel
+      .on('presence', { event: 'sync' }, () => onChange(Object.keys(channel.presenceState())))
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') await channel.track({ online_at: new Date().toISOString() })
+      })
+    return () => {
+      sb().removeChannel(channel)
+    }
+  },
+}
+
+/** Notifica a la app de la misma pestaña cuando cambia algo en modo demo. */
+export function onLocalDemoChange(cb: (table: TableName | '*') => void) {
+  localChange.add(cb)
+  return () => localChange.delete(cb)
+}
+
+export const api: Api = supabase ? supabaseApi : demoApi

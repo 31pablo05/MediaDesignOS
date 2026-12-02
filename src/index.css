@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-brand-navy: #18375d;
+  --color-brand-ink: #0b1626;
+  --color-brand-cyan: #00ffff;
+  --color-brand-magenta: #ff00ff;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  background: #f3f6fa;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: #a5f3fc;
+}
+
+/* Scrollbars finitas en las pizarras */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+/* Evita que textos largos ensanchen las grillas en pantallas chicas */
+.grid > * {
+  min-width: 0;
+}

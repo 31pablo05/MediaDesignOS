@@ -1,0 +1,280 @@
+-- ==========================================================
+-- MEDIADESIGN OS — Esquema completo de base de datos
+-- Pegar entero en Supabase → SQL Editor → Run (una sola vez)
+-- ==========================================================
+
+-- ---------- WORKSPACE Y USUARIOS ----------
+
+create table workspaces (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  created_at timestamptz default now()
+);
+
+create table profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  name text not null,
+  avatar_url text,
+  created_at timestamptz default now()
+);
+
+create table workspace_members (
+  workspace_id uuid references workspaces(id) on delete cascade,
+  user_id uuid references profiles(id) on delete cascade,
+  role text not null default 'member' check (role in ('admin', 'member')),
+  created_at timestamptz default now(),
+  primary key (workspace_id, user_id)
+);
+
+-- ---------- CLIENTES Y PROYECTOS ----------
+
+create table clients (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  name text not null,
+  status text not null default 'activo' check (status in ('activo', 'pausado', 'finalizado')),
+  service text,
+  contact_name text,
+  phone text,
+  email text,
+  instagram text,
+  website text,
+  address text,
+  notes text,
+  links jsonb not null default '[]',
+  created_at timestamptz default now()
+);
+
+create table projects (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  client_id uuid references clients(id) on delete cascade,
+  name text not null,
+  description text,
+  status text not null default 'activo' check (status in ('activo', 'pausado', 'finalizado')),
+  start_date date,
+  due_date date,
+  created_at timestamptz default now()
+);
+
+-- ---------- VENTAS ----------
+
+create table deals (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  name text not null,
+  company text,
+  status text not null default 'nuevo_contacto'
+    check (status in ('nuevo_contacto', 'propuesta_enviada', 'seguimiento', 'ganada', 'perdida')),
+  service text,
+  estimated_value numeric,
+  owner_id uuid references profiles(id),
+  next_action text,
+  next_action_date date,
+  notes text,
+  lost_reason text,
+  client_id uuid references clients(id) on delete set null,
+  created_at timestamptz default now()
+);
+
+-- ---------- TAREAS (tabla central) ----------
+
+create table tasks (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  client_id uuid references clients(id) on delete set null,
+  project_id uuid references projects(id) on delete set null,
+  deal_id uuid references deals(id) on delete set null,
+
+  title text not null,
+  description text,
+
+  type text not null default 'otro'
+    check (type in ('reel', 'post', 'historia', 'carrusel', 'propuesta_web', 'propuesta_redes',
+                    'sitio_web', 'branding', 'administracion', 'venta', 'otro')),
+  area text not null default 'client_work'
+    check (area in ('client_work', 'internal', 'sales', 'administration')),
+
+  assignee_id uuid references profiles(id),
+  reviewer_id uuid references profiles(id),
+
+  stage text not null default 'pendiente'
+    check (stage in ('pendiente', 'en_trabajo', 'revision', 'aprobado')),
+  output_status text not null default 'sin_programar'
+    check (output_status in ('sin_programar', 'programado', 'listo')),
+
+  priority text not null default 'media' check (priority in ('alta', 'media', 'baja')),
+  requires_review boolean not null default true,
+
+  blocked boolean not null default false,
+  blocked_reason text,
+
+  due_date date,
+  scheduled_at timestamptz,
+  current_version integer not null default 1,
+
+  created_by uuid references profiles(id),
+  created_at timestamptz default now(),
+  updated_at timestamptz default now(),
+  updated_by uuid references profiles(id)
+);
+
+create table task_reviews (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  task_id uuid not null references tasks(id) on delete cascade,
+  version integer not null,
+  reviewer_id uuid references profiles(id),
+  decision text not null check (decision in ('aprobado', 'cambios_solicitados')),
+  comment text,
+  is_exception boolean not null default false,
+  created_at timestamptz default now()
+);
+
+create table comments (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  task_id uuid not null references tasks(id) on delete cascade,
+  author_id uuid references profiles(id),
+  message text not null,
+  created_at timestamptz default now()
+);
+
+create table task_links (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  task_id uuid not null references tasks(id) on delete cascade,
+  type text not null check (type in ('canva', 'drive', 'capcut', 'github', 'web', 'documento', 'otro')),
+  label text,
+  url text not null,
+  created_at timestamptz default now()
+);
+
+-- ---------- IDEAS, CALENDARIO, COBROS ----------
+
+create table ideas (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  title text not null,
+  content text,
+  position_x integer default 100,
+  position_y integer default 100,
+  color text default '#cffafe',
+  created_by uuid references profiles(id),
+  converted_task_id uuid references tasks(id) on delete set null,
+  created_at timestamptz default now()
+);
+
+create table events (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  title text not null,
+  type text not null check (type in ('reunion', 'grabacion', 'visita', 'otro')),
+  client_id uuid references clients(id) on delete set null,
+  project_id uuid references projects(id) on delete set null,
+  starts_at timestamptz not null,
+  ends_at timestamptz,
+  location text,
+  notes text,
+  created_at timestamptz default now()
+);
+
+create table payments (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  client_id uuid not null references clients(id) on delete cascade,
+  project_id uuid references projects(id) on delete set null,
+  description text not null,
+  amount numeric not null,
+  status text not null default 'pending' check (status in ('pending', 'paid')),
+  due_date date,
+  paid_at date,
+  created_at timestamptz default now()
+);
+
+-- ---------- ACTIVIDAD Y NOTIFICACIONES ----------
+
+create table activity_log (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  user_id uuid references profiles(id),
+  entity_type text not null,
+  entity_id uuid not null,
+  action text not null,
+  metadata jsonb,
+  created_at timestamptz default now()
+);
+
+create table notifications (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  user_id uuid not null references profiles(id) on delete cascade,
+  type text not null,
+  entity_type text,
+  entity_id uuid,
+  message text not null,
+  read_at timestamptz,
+  created_at timestamptz default now()
+);
+
+-- ==========================================================
+-- SEGURIDAD (Row Level Security)
+-- ==========================================================
+
+create or replace function is_workspace_member(ws_id uuid)
+returns boolean
+language sql security definer stable
+set search_path = public
+as $$
+  select exists (
+    select 1 from workspace_members
+    where workspace_id = ws_id and user_id = auth.uid()
+  );
+$$;
+
+alter table workspaces enable row level security;
+alter table profiles enable row level security;
+alter table workspace_members enable row level security;
+
+create policy "profiles_select" on profiles for select using (auth.uid() is not null);
+create policy "profiles_update_own" on profiles for update using (id = auth.uid());
+create policy "profiles_insert_own" on profiles for insert with check (id = auth.uid());
+create policy "workspaces_select" on workspaces for select using (is_workspace_member(id));
+create policy "members_select" on workspace_members for select using (is_workspace_member(workspace_id));
+
+do $$
+declare
+  t text;
+  tbls text[] := array['clients','projects','deals','tasks','task_reviews','comments',
+                       'task_links','ideas','events','payments','activity_log','notifications'];
+begin
+  foreach t in array tbls loop
+    execute format('alter table %I enable row level security', t);
+    execute format(
+      'create policy "%s_all" on %I for all using (is_workspace_member(workspace_id)) with check (is_workspace_member(workspace_id))',
+      t, t);
+  end loop;
+end $$;
+
+-- ==========================================================
+-- AUTOMÁTICOS
+-- ==========================================================
+
+create or replace function set_updated_at() returns trigger
+language plpgsql as $$
+begin
+  new.updated_at = now();
+  new.updated_by = coalesce(auth.uid(), new.updated_by);
+  return new;
+end; $$;
+
+create trigger tasks_updated_at before update on tasks
+for each row execute function set_updated_at();
+
+-- ==========================================================
+-- TIEMPO REAL (sin esto, los cambios no se ven en vivo)
+-- ==========================================================
+
+alter publication supabase_realtime add table
+  tasks, task_reviews, comments, task_links, notifications, ideas,
+  clients, projects, deals, events, payments, activity_log;
