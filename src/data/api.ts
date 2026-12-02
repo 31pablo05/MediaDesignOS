@@ -13,6 +13,7 @@ export interface Api {
   signIn(email: string, password: string): Promise<void>
   signInDemo(userId: string): void
   signOut(): Promise<void>
+  updatePassword(password: string): Promise<void>
   onAuthChange(cb: (userId: string | null) => void): () => void
   loadWorkspace(userId: string): Promise<Workspace>
   loadAll(workspaceId: string): Promise<DB>
@@ -78,6 +79,9 @@ const demoApi: Api = {
       /* ignore */
     }
     demoListeners.forEach((cb) => cb(userId))
+  },
+  async updatePassword() {
+    throw new Error('En modo demo no hay contraseñas.')
   },
   async signOut() {
     try {
@@ -170,6 +174,10 @@ const supabaseApi: Api = {
   async signOut() {
     await sb().auth.signOut()
   },
+  async updatePassword(password) {
+    const { error } = await sb().auth.updateUser({ password })
+    if (error) throw new Error(error.message)
+  },
   onAuthChange(cb) {
     const { data } = sb().auth.onAuthStateChange((_e, session) => cb(session?.user.id ?? null))
     return () => data.subscription.unsubscribe()
@@ -227,11 +235,11 @@ const supabaseApi: Api = {
   subscribe(workspaceId, onChange) {
     const channel = sb().channel(`mdos-data-${workspaceId}`)
     for (const t of TABLES) {
-      channel.on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: t, filter: `workspace_id=eq.${workspaceId}` },
-        () => onChange(t),
-      )
+      // Altas y cambios: solo los de este workspace
+      channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: t, filter: `workspace_id=eq.${workspaceId}` }, () => onChange(t))
+      channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: t, filter: `workspace_id=eq.${workspaceId}` }, () => onChange(t))
+      // Supabase no permite filtrar los borrados: se escuchan todos y se recarga la tabla
+      channel.on('postgres_changes', { event: 'DELETE', schema: 'public', table: t }, () => onChange(t))
     }
     channel.subscribe()
     return () => {

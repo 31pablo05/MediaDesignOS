@@ -1,4 +1,6 @@
-import { Avatar, Badge, Button, Card, CardHeader, PageHeader } from '../components/ui'
+import { useState } from 'react'
+import { Avatar, Badge, Button, Card, CardHeader, Field, Input, PageHeader } from '../components/ui'
+import { api } from '../data/api'
 import { useApp } from '../state/store'
 
 export default function Configuracion() {
@@ -36,6 +38,8 @@ export default function Configuracion() {
           </div>
         </Card>
 
+        {mode === 'supabase' && <ChangePassword />}
+
         <Card>
           <CardHeader title="Equipo" icon="users" />
           <ul className="divide-y divide-slate-100">
@@ -66,5 +70,43 @@ export default function Configuracion() {
         </Card>
       </div>
     </div>
+  )
+}
+
+function ChangePassword() {
+  const { toast } = useApp()
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [saving, setSaving] = useState(false)
+  const error = pw && pw.length < 8 ? 'Mínimo 8 caracteres' : pw2 && pw !== pw2 ? 'Las contraseñas no coinciden' : null
+  const save = async () => {
+    setSaving(true)
+    try {
+      await api.updatePassword(pw)
+      toast('Contraseña actualizada')
+      setPw('')
+      setPw2('')
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'No se pudo cambiar la contraseña', 'error')
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <Card>
+      <CardHeader title="Mi cuenta — cambiar contraseña" icon="lock" />
+      <div className="grid gap-3 p-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <Field label="Nueva contraseña">
+          <Input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+        </Field>
+        <Field label="Repetila">
+          <Input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+        </Field>
+        <Button disabled={saving || !pw || !!error || pw !== pw2} onClick={save}>
+          {saving ? 'Guardando…' : 'Cambiar'}
+        </Button>
+        {error && <p className="text-sm text-rose-600 sm:col-span-3">{error}</p>}
+      </div>
+    </Card>
   )
 }
