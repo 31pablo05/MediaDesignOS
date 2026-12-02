@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { TaskRow } from '../components/tasks/TaskCard'
 import { Avatar, Badge, Card, CardHeader, EmptyState, Icon } from '../components/ui'
-import { addDays, daysFromToday, longToday, money, relativeTime, shortDate, timeOf, today } from '../lib/dates'
+import { addDays, daysFromToday, localDay, longToday, money, relativeTime, shortDate, timeOf, today } from '../lib/dates'
 import { DEAL_LABEL, DEAL_STYLE, EVENT_DOT, EVENT_LABEL, outputLabel } from '../lib/labels'
 import { useApp } from '../state/store'
 
@@ -14,7 +14,7 @@ export default function Inicio() {
   const mineInProgress = open.filter((x) => x.assignee_id === userId && x.stage === 'en_trabajo').length
   const toReview = db.tasks.filter((x) => x.stage === 'revision' && x.reviewer_id === userId)
   const overdue = open.filter((x) => x.due_date && daysFromToday(x.due_date) < 0)
-  const pubToday = db.tasks.filter((x) => x.output_status === 'programado' && x.scheduled_at?.slice(0, 10) === t)
+  const pubToday = db.tasks.filter((x) => x.output_status === 'programado' && !!x.scheduled_at && localDay(x.scheduled_at) === t)
 
   const attention = [
     ...toReview,
@@ -27,9 +27,9 @@ export default function Inicio() {
 
   const weekEnd = addDays(t, 7)
   const upcoming = [
-    ...db.events.filter((e) => e.starts_at.slice(0, 10) >= t && e.starts_at.slice(0, 10) <= weekEnd).map((e) => ({ key: e.id, when: e.starts_at, title: e.title, sub: `${EVENT_LABEL[e.type]}${e.location ? ' · ' + e.location : ''}`, dot: EVENT_DOT[e.type], onClick: undefined as undefined | (() => void) })),
+    ...db.events.filter((e) => localDay(e.starts_at) >= t && localDay(e.starts_at) <= weekEnd).map((e) => ({ key: e.id, when: e.starts_at, title: e.title, sub: `${EVENT_LABEL[e.type]}${e.location ? ' · ' + e.location : ''}`, dot: EVENT_DOT[e.type], onClick: undefined as undefined | (() => void) })),
     ...db.tasks
-      .filter((x) => x.output_status === 'programado' && x.scheduled_at && x.scheduled_at.slice(0, 10) >= t && x.scheduled_at.slice(0, 10) <= weekEnd)
+      .filter((x) => x.output_status === 'programado' && !!x.scheduled_at && localDay(x.scheduled_at) >= t && localDay(x.scheduled_at) <= weekEnd)
       .map((x) => ({ key: x.id, when: x.scheduled_at!, title: x.title, sub: `Publicación · ${clientName(x.client_id) || 'MediaDesign'}`, dot: 'bg-[#ff00ff]', onClick: () => openTask(x.id) })),
   ].sort((a, b) => a.when.localeCompare(b.when))
 
@@ -101,7 +101,7 @@ export default function Inicio() {
                 <li key={u.key}>
                   <button onClick={u.onClick} className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-slate-50">
                     <div className="w-14 shrink-0 text-xs">
-                      <p className="font-semibold text-slate-800">{shortDate(u.when.slice(0, 10))}</p>
+                      <p className="font-semibold text-slate-800">{shortDate(localDay(u.when))}</p>
                       <p className="text-slate-400">{timeOf(u.when)}</p>
                     </div>
                     <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${u.dot}`} />

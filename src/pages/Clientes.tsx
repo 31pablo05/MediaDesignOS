@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Badge, Button, Card, EmptyState, Field, Icon, Input, Modal, PageHeader, Select, Textarea } from '../components/ui'
 import { CLIENT_STATUS_LABEL, CLIENT_STATUS_STYLE } from '../lib/labels'
 import { createOpener } from '../lib/opener'
@@ -96,6 +96,7 @@ export function ClientFormHost() {
 
 function ClientForm({ client, onClose }: { client?: Client; onClose: () => void }) {
   const { actions } = useApp()
+  const navigate = useNavigate()
   const [f, setF] = useState<Partial<Client>>({ status: 'activo' })
   useEffect(() => setF(client ?? { status: 'activo' }), [client])
   const set = (k: keyof Client, v: string) => setF((s) => ({ ...s, [k]: v || null }))
@@ -118,6 +119,21 @@ function ClientForm({ client, onClose }: { client?: Client; onClose: () => void 
       wide
       footer={
         <>
+          {client && (
+            <Button
+              variant="danger"
+              className="mr-auto"
+              onClick={async () => {
+                if (!confirm(`¿Eliminar "${client.name}"? No se puede deshacer.`)) return
+                if (await actions.deleteClient(client)) {
+                  onClose()
+                  navigate('/clientes')
+                }
+              }}
+            >
+              Eliminar
+            </Button>
+          )}
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>

@@ -8,6 +8,11 @@ export function toISODate(d: Date): string {
   return `${y}-${m}-${day}`
 }
 
+/** Día local (YYYY-MM-DD) de una fecha-hora guardada en UTC. */
+export function localDay(isoDateTime: string): string {
+  return toISODate(new Date(isoDateTime))
+}
+
 export function today(): string {
   return toISODate(new Date())
 }

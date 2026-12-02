@@ -42,6 +42,14 @@ export function useApp(): Ctx {
   return ctx
 }
 
+/** Traduce los errores más comunes de red / Supabase a algo entendible. */
+function errorText(e: unknown): string {
+  const msg = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e)
+  if (/fetch|network|Failed to fetch/i.test(msg)) return 'sin conexión, revisá internet y probá de nuevo'
+  if (/row-level security|permission denied/i.test(msg)) return 'no tenés permiso (¿tu usuario está en el workspace?)'
+  return msg
+}
+
 const emptyDB = (): DB => Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as DB
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -148,23 +156,35 @@ function Workspace({ userId, children }: { userId: string; children: ReactNode }
 
     const store = {
       async insert<T extends TableName>(table: T, row: Partial<Tables[T]>): Promise<Tables[T]> {
-        const created = await api.insert(table, row, workspaceId)
-        setDb((d) => ({ ...d, [table]: [...(d[table] as { id: string }[]).filter((r) => r.id !== created.id), created] }))
-        return created
+        try {
+          const created = await api.insert(table, row, workspaceId)
+          setDb((d) => ({ ...d, [table]: [...(d[table] as { id: string }[]).filter((r) => r.id !== created.id), created] }))
+          return created
+        } catch (e) {
+          toast(`No se pudo guardar: ${errorText(e)}`, 'error')
+          throw e
+        }
       },
       async update<T extends TableName>(table: T, id: string, patch: Partial<Tables[T]>) {
         setDb((d) => ({ ...d, [table]: (d[table] as { id: string }[]).map((r) => (r.id === id ? { ...r, ...patch } : r)) }))
         try {
           await api.update(table, id, patch)
         } catch (e) {
-          toast(e instanceof Error ? e.message : 'No se pudo guardar', 'error')
+          toast(`No se pudo guardar: ${errorText(e)}`, 'error')
           const rows = await api.loadTable(table, workspaceId)
           setDb((d) => ({ ...d, [table]: rows }))
         }
       },
       async remove(table: TableName, id: string) {
         setDb((d) => ({ ...d, [table]: (d[table] as { id: string }[]).filter((r) => r.id !== id) }))
-        await api.remove(table, id)
+        try {
+          await api.remove(table, id)
+        } catch (e) {
+          toast(`No se pudo eliminar: ${errorText(e)}`, 'error')
+          const rows = await api.loadTable(table, workspaceId)
+          setDb((d) => ({ ...d, [table]: rows }))
+          throw e
+        }
       },
     }
 
@@ -375,6 +395,27 @@ function buildActions({ db, me, members, store, toast }: ActionDeps) {
     updateClient: (id: string, patch: Partial<Client>) => store.update('clients', id, patch),
     createProject: (input: Partial<Project>) => store.insert('projects', { status: 'activo', ...input }),
     updateProject: (id: string, patch: Partial<Project>) => store.update('projects', id, patch),
+
+    /** Solo se puede borrar un cliente sin tareas ni cobros; si tiene historial, se marca Finalizado. */
+    async deleteClient(client: Client): Promise<boolean> {
+      const tasks = db.tasks.filter((t) => t.client_id === client.id).length
+      const payments = db.payments.filter((p) => p.client_id === client.id).length
+      if (tasks || payments) {
+        toast(`"${client.name}" tiene ${tasks} tarea(s) y ${payments} cobro(s). Marcalo como Finalizado para conservar el historial.`, 'error')
+        return false
+      }
+      await store.remove('clients', client.id)
+      toast(`Cliente "${client.name}" eliminado`)
+      return true
+    },
+    async deleteProject(project: Project) {
+      await store.remove('projects', project.id)
+      toast('Proyecto eliminado (sus tareas siguen en el cliente)')
+    },
+    async deleteDeal(deal: Deal) {
+      await store.remove('deals', deal.id)
+      toast('Oportunidad eliminada')
+    },
 
     // ---------- Ventas ----------
     async createDeal(input: Partial<Deal>) {

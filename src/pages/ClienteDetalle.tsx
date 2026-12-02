@@ -238,13 +238,22 @@ function Proyectos({ client }: { client: Client }) {
             else await actions.createProject({ ...data, client_id: client.id })
             setEditing(null)
           }}
+          onDelete={
+            editing.id
+              ? async () => {
+                  if (!confirm('¿Eliminar este proyecto? Las tareas quedan en el cliente, sin proyecto.')) return
+                  await actions.deleteProject(editing as Project)
+                  setEditing(null)
+                }
+              : undefined
+          }
         />
       )}
     </div>
   )
 }
 
-function ProjectForm({ initial, onClose, onSave }: { initial: Partial<Project>; onClose: () => void; onSave: (p: Partial<Project>) => void }) {
+function ProjectForm({ initial, onClose, onSave, onDelete }: { initial: Partial<Project>; onClose: () => void; onSave: (p: Partial<Project>) => void; onDelete?: () => void }) {
   const [f, setF] = useState({
     name: initial.name ?? '',
     description: initial.description ?? '',
@@ -259,6 +268,11 @@ function ProjectForm({ initial, onClose, onSave }: { initial: Partial<Project>; 
       title={initial.id ? 'Editar proyecto' : 'Nuevo proyecto'}
       footer={
         <>
+          {onDelete && (
+            <Button variant="danger" className="mr-auto" onClick={onDelete}>
+              Eliminar
+            </Button>
+          )}
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>

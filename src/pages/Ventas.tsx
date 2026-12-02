@@ -107,7 +107,7 @@ function DealCard({ deal, onOpen }: { deal: Deal; onOpen: () => void }) {
 }
 
 function DealDetail({ deal, onClose, onMove }: { deal: Deal; onClose: () => void; onMove: (s: DealStatus) => void }) {
-  const { db, newTask, member } = useApp()
+  const { db, newTask, member, actions } = useApp()
   const tasks = db.tasks.filter((t) => t.deal_id === deal.id)
   return (
     <Modal open onClose={onClose} title={deal.name} wide>
@@ -161,7 +161,17 @@ function DealDetail({ deal, onClose, onMove }: { deal: Deal; onClose: () => void
           {tasks.length === 0 ? <p className="px-4 py-4 text-sm text-slate-400">Ej: “Preparar propuesta comercial”. Aparece en la pizarra MediaDesign.</p> : <div className="divide-y divide-slate-100">{tasks.map((t) => <TaskRow key={t.id} task={t} />)}</div>}
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex justify-between gap-2">
+          <Button
+            variant="danger"
+            onClick={async () => {
+              if (!confirm(`¿Eliminar la oportunidad "${deal.name}"? Sus tareas quedan en la pizarra MediaDesign.`)) return
+              await actions.deleteDeal(deal)
+              onClose()
+            }}
+          >
+            <Icon name="trash" size={15} /> Eliminar
+          </Button>
           <Button
             variant="secondary"
             onClick={() => {

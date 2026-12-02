@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { fromLocalInput, relativeTime, shortDate, timeOf, toLocalInput } from '../../lib/dates'
+import { fromLocalInput, localDay, relativeTime, shortDate, timeOf, toLocalInput } from '../../lib/dates'
 import { AREA_LABEL, BLOCK_REASONS, LINK_LABEL, outputLabel, STAGE_LABEL, STAGE_STYLE, STAGES, stageLabel, TYPE_LABEL } from '../../lib/labels'
 import type { Area, LinkType, OutputStatus, Priority, Stage, Task, TaskType } from '../../lib/types'
 import { useApp } from '../../state/store'
@@ -560,7 +560,7 @@ function ReviewsPanel({ task }: { task: Task }) {
               </p>
               {r.comment && <p className="mt-0.5 text-slate-600">“{r.comment}”</p>}
               <p className="text-xs text-slate-400">
-                {shortDate(r.created_at.slice(0, 10))} · {timeOf(r.created_at)}
+                {shortDate(localDay(r.created_at))} · {timeOf(r.created_at)}
               </p>
             </div>
           </li>
