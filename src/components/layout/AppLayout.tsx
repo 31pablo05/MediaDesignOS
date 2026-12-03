@@ -14,12 +14,14 @@ import { openIdeaForm } from '../../pages/Ideas'
 const NAV = [
   { to: '/', label: 'Inicio', icon: 'home' },
   { to: '/mi-trabajo', label: 'Mi trabajo', icon: 'check' },
+  { to: '/equipo', label: 'Tablero del equipo', icon: 'users' },
+  { to: '/canal', label: 'Canal', icon: 'message' },
   { to: '/vista-global', label: 'Vista global', icon: 'grid' },
   { to: '/mediadesign', label: 'MediaDesign', icon: 'diamond' },
   { to: '/ideas', label: 'Ideas', icon: 'bulb' },
   { to: '/calendario', label: 'Calendario', icon: 'calendar' },
 ]
-const WORK = [{ to: '/clientes', label: 'Clientes', icon: 'users' }]
+const WORK = [{ to: '/clientes', label: 'Clientes', icon: 'folder' }]
 const BUSINESS = [
   { to: '/ventas', label: 'Ventas', icon: 'deal' },
   { to: '/cobros', label: 'Cobros', icon: 'money' },
@@ -127,6 +129,13 @@ function NavGroup({ title, items }: { title?: string; items: { to: string; label
 }
 
 function NavItem({ to, label, icon }: { to: string; label: string; icon: string }) {
+  const { db, userId, chatSeen } = useApp()
+  const badge =
+    to === '/canal'
+      ? db.messages.filter((m) => m.author_id !== userId && m.created_at > chatSeen).length
+      : to === '/equipo'
+        ? db.tasks.filter((t) => t.assignee_id === userId && t.requested_by && t.stage !== 'aprobado').length
+        : 0
   return (
     <NavLink
       to={to}
@@ -140,7 +149,8 @@ function NavItem({ to, label, icon }: { to: string; label: string; icon: string 
       {({ isActive }) => (
         <>
           <Icon name={icon} className={isActive ? 'text-cyan-300' : ''} />
-          {label}
+          <span className="flex-1">{label}</span>
+          {badge > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#ff00ff] px-1.5 text-[11px] font-bold text-white">{badge}</span>}
         </>
       )}
     </NavLink>

@@ -114,6 +114,7 @@ create table tasks (
   current_version integer not null default 1,
 
   created_by uuid references profiles(id),
+  requested_by uuid references profiles(id),
   created_at timestamptz default now(),
   updated_at timestamptz default now(),
   updated_by uuid references profiles(id)
@@ -217,6 +218,16 @@ create table notifications (
   created_at timestamptz default now()
 );
 
+create table messages (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  author_id uuid references profiles(id),
+  body text not null,
+  pinned boolean not null default false,
+  task_id uuid references tasks(id) on delete set null,
+  created_at timestamptz default now()
+);
+
 -- ==========================================================
 -- SEGURIDAD (Row Level Security)
 -- ==========================================================
@@ -246,7 +257,7 @@ do $$
 declare
   t text;
   tbls text[] := array['clients','projects','deals','tasks','task_reviews','comments',
-                       'task_links','ideas','events','payments','activity_log','notifications'];
+                       'task_links','ideas','events','payments','activity_log','notifications','messages'];
 begin
   foreach t in array tbls loop
     execute format('alter table %I enable row level security', t);
@@ -279,4 +290,18 @@ for each row execute function set_updated_at();
 
 alter publication supabase_realtime add table
   tasks, task_reviews, comments, task_links, notifications, ideas,
-  clients, projects, deals, events, payments, activity_log;
+  clients, projects, deals, events, payments, activity_log, messages, profiles;
+
+-- ==========================================================
+-- FOTOS DE PERFIL (Storage)
+-- ==========================================================
+
+insert into storage.buckets (id, name, public) values ('avatars', 'avatars', true)
+on conflict (id) do nothing;
+
+create policy "avatars_insert_own" on storage.objects for insert to authenticated
+  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "avatars_update_own" on storage.objects for update to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "avatars_delete_own" on storage.objects for delete to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);

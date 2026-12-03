@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LogoMark } from '../components/ui'
+import { BrandMonitor } from '../components/ui'
 import { api } from '../data/api'
 import { DEMO_MEMBERS } from '../data/demoSeed'
 
@@ -29,7 +29,7 @@ export default function Login() {
 
       <div className="relative w-full max-w-md">
         <div className="mb-8 flex flex-col items-center text-center">
-          <LogoMark size={60} />
+          <BrandMonitor className="h-40 w-auto drop-shadow-[0_18px_40px_rgba(0,0,0,0.55)] sm:h-48" />
           <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-white">
             MediaDesign <span className="text-cyan-300">OS</span>
           </h1>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Avatar, Badge, Button, Card, CardHeader, Field, Input, PageHeader } from '../components/ui'
 import { api } from '../data/api'
 import { useApp } from '../state/store'
@@ -38,6 +38,7 @@ export default function Configuracion() {
           </div>
         </Card>
 
+        <ProfilePhoto />
         {mode === 'supabase' && <ChangePassword />}
 
         <Card>
@@ -106,6 +107,78 @@ function ChangePassword() {
           {saving ? 'Guardando…' : 'Cambiar'}
         </Button>
         {error && <p className="text-sm text-rose-600 sm:col-span-3">{error}</p>}
+      </div>
+    </Card>
+  )
+}
+
+/** Recorta al centro y achica la imagen a 256×256 JPG antes de subirla. */
+async function squareJpeg(file: File, size = 256): Promise<Blob> {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image()
+      i.onload = () => resolve(i)
+      i.onerror = () => reject(new Error('No se pudo leer la imagen'))
+      i.src = url
+    })
+    const side = Math.min(img.naturalWidth, img.naturalHeight)
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size)
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('No se pudo procesar'))), 'image/jpeg', 0.86))
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+function ProfilePhoto() {
+  const { me, actions, refreshMembers, toast } = useApp()
+  const input = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const run = async (fn: () => Promise<void>, ok: string) => {
+    setBusy(true)
+    try {
+      await fn()
+      await refreshMembers()
+      toast(ok)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'No se pudo actualizar la foto', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Card>
+      <CardHeader title="Mi foto de perfil" icon="users" />
+      <div className="flex flex-wrap items-center gap-5 p-5">
+        <Avatar member={me} size={80} />
+        <div className="flex-1">
+          <p className="text-sm text-slate-600">Aparece en el menú, las tareas, los comentarios y el canal. Se recorta cuadrada automáticamente.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button disabled={busy} onClick={() => input.current?.click()}>
+              {busy ? 'Subiendo…' : me.avatar_url ? 'Cambiar foto' : 'Subir foto'}
+            </Button>
+            {me.avatar_url && (
+              <Button variant="ghost" disabled={busy} onClick={() => run(() => actions.removeAvatar(), 'Foto quitada')}>
+                Quitar
+              </Button>
+            )}
+          </div>
+          <input
+            ref={input}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (file) run(async () => actions.updateAvatar(await squareJpeg(file)), 'Foto actualizada')
+            }}
+          />
+        </div>
       </div>
     </Card>
   )

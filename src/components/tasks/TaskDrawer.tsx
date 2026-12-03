@@ -96,6 +96,7 @@ function FlowPanel({ task }: { task: Task }) {
 
   return (
     <section className="rounded-2xl border border-slate-200/80 bg-white p-4">
+      <Ownership task={task} />
       {task.requires_review && (
         <div className="mb-4 grid gap-2 sm:grid-cols-2">
           <PersonState label="Hace" member={assignee} state={task.stage === 'revision' || task.stage === 'aprobado' ? `Envió versión ${task.current_version}` : task.stage === 'en_trabajo' ? 'Trabajando' : 'Por empezar'} ok={task.stage === 'revision' || task.stage === 'aprobado'} />
@@ -174,6 +175,75 @@ function FlowPanel({ task }: { task: Task }) {
       <ChangesModal open={changesOpen} onClose={() => setChangesOpen(false)} onSend={(c) => actions.requestChanges(task, c)} />
       <ExceptionModal open={exceptionOpen} onClose={() => setExceptionOpen(false)} reviewerName={reviewer?.name ?? 'el revisor'} onConfirm={(r) => actions.approve(task, r)} />
     </section>
+  )
+}
+
+/** Quién tiene la tarea: tomar, pedir, pasar o liberar. */
+function Ownership({ task }: { task: Task }) {
+  const { member, userId, actions } = useApp()
+  if (task.stage === 'aprobado') return null
+  const owner = member(task.assignee_id)
+  const requester = member(task.requested_by)
+  const box = 'mb-4 flex flex-wrap items-center gap-3 rounded-xl px-3 py-2.5 text-sm'
+  if (!task.assignee_id) {
+    return (
+      <div className={`${box} bg-cyan-50 text-cyan-900`}>
+        <Icon name="inbox" size={16} />
+        <span className="flex-1">Tarea <b>libre</b>: cualquiera de los dos la puede tomar.</span>
+        <Button size="sm" onClick={() => actions.takeTask(task)}>
+          Tomarla
+        </Button>
+      </div>
+    )
+  }
+  if (task.assignee_id === userId) {
+    if (task.requested_by) {
+      return (
+        <div className={`${box} bg-fuchsia-50 text-fuchsia-900`}>
+          <Avatar member={requester} size={24} />
+          <span className="flex-1">
+            <b>{requester?.name}</b> quiere tomar esta tarea para ayudarte.
+          </span>
+          <Button size="sm" variant="success" onClick={() => actions.respondRequest(task, true)}>
+            Pasársela
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => actions.respondRequest(task, false)}>
+            Me la quedo
+          </Button>
+        </div>
+      )
+    }
+    return (
+      <div className={`${box} bg-slate-50 text-slate-600`}>
+        <Avatar member={owner} size={24} />
+        <span className="flex-1">Es tuya.</span>
+        <Button size="sm" variant="ghost" onClick={() => actions.releaseTask(task)}>
+          Liberar para que la tome otro
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <div className={`${box} bg-slate-50 text-slate-600`}>
+      <Avatar member={owner} size={24} />
+      <span className="flex-1">
+        La tiene <b>{owner?.name}</b>.
+      </span>
+      {task.requested_by === userId ? (
+        <>
+          <span className="text-xs text-fuchsia-700">Se la pediste</span>
+          <Button size="sm" variant="ghost" onClick={() => actions.cancelRequest(task)}>
+            Cancelar pedido
+          </Button>
+        </>
+      ) : task.requested_by ? (
+        <span className="text-xs text-slate-400">Ya tiene un pedido pendiente</span>
+      ) : (
+        <Button size="sm" variant="secondary" onClick={() => actions.requestTask(task)}>
+          <Icon name="send" size={13} /> Pedir para ayudar
+        </Button>
+      )}
+    </div>
   )
 }
 
@@ -305,7 +375,7 @@ function InfoPanel({ task }: { task: Task }) {
         </Row>
         <Row label="Responsable">
           <select className={sel} value={task.assignee_id ?? ''} onChange={(e) => upd({ assignee_id: e.target.value || null })}>
-            <option value="">— Sin asignar —</option>
+            <option value="">Libre</option>
             {members.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}

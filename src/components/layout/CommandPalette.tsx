@@ -15,6 +15,8 @@ interface Result {
 const PAGES = [
   { label: 'Ir a Inicio', to: '/', icon: 'home' },
   { label: 'Ir a Mi trabajo', to: '/mi-trabajo', icon: 'check' },
+  { label: 'Ir al Tablero del equipo', to: '/equipo', icon: 'users' },
+  { label: 'Ir al Canal', to: '/canal', icon: 'message' },
   { label: 'Ir a Vista global', to: '/vista-global', icon: 'grid' },
   { label: 'Ir a MediaDesign', to: '/mediadesign', icon: 'diamond' },
   { label: 'Ir a Ideas', to: '/ideas', icon: 'bulb' },

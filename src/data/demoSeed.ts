@@ -61,17 +61,17 @@ export function buildDemoDB(): DB {
     task('t2', { title: 'Historia Día del Corazón', client_id: 'c-ims', project_id: 'p-ims-mes', type: 'historia', assignee_id: YAMILA, stage: 'aprobado', due_date: addDays(t, 1), output_status: 'programado', scheduled_at: at(1, 16, 30) }),
     task('t3', { title: 'Carrusel prevención de invierno', client_id: 'c-santamaria', project_id: 'p-sm-mes', type: 'carrusel', assignee_id: YAMILA, stage: 'en_trabajo', due_date: addDays(t, 2) }),
     task('t4', { title: 'Ajustes web responsive', client_id: 'c-cmp', project_id: 'p-cmp-web', type: 'sitio_web', assignee_id: PABLO, stage: 'en_trabajo', priority: 'alta', blocked: true, blocked_reason: 'Esperando cliente — textos de la sección Servicios', due_date: t }),
-    task('t5', { title: 'Planificación de contenido del mes', client_id: 'c-santamaria', project_id: 'p-sm-mes', type: 'otro', assignee_id: PABLO, stage: 'pendiente', due_date: addDays(t, 3) }),
+    task('t5', { title: 'Planificación de contenido del mes', client_id: 'c-santamaria', project_id: 'p-sm-mes', type: 'otro', assignee_id: null, stage: 'pendiente', due_date: addDays(t, 3) }),
     task('t6', { title: 'Post institucional', client_id: 'c-ims', project_id: 'p-ims-mes', type: 'post', assignee_id: PABLO, stage: 'aprobado', output_status: 'listo', due_date: addDays(t, -2) }),
-    task('t7', { title: 'Flyer jornadas de endoscopía', client_id: 'c-ims', project_id: 'p-ims-endo', type: 'post', assignee_id: YAMILA, stage: 'pendiente', priority: 'alta', due_date: addDays(t, 4) }),
+    task('t7', { title: 'Flyer jornadas de endoscopía', client_id: 'c-ims', project_id: 'p-ims-endo', type: 'post', assignee_id: YAMILA, stage: 'pendiente', priority: 'alta', due_date: addDays(t, 4), requested_by: PABLO }),
     task('t8', { title: 'Formulario de contacto + QA', client_id: 'c-cmp', project_id: 'p-cmp-web', type: 'sitio_web', assignee_id: PABLO, stage: 'revision', reviewer_id: YAMILA, due_date: addDays(t, 5) }),
     task('t9', { title: 'Reel partido del domingo', client_id: 'c-cai', type: 'reel', assignee_id: PABLO, stage: 'en_trabajo', due_date: addDays(t, 1) }),
     task('t10', { title: 'Fotos nuevas de la carta', client_id: 'c-pipina', type: 'otro', assignee_id: YAMILA, stage: 'pendiente', due_date: addDays(t, -1), priority: 'alta' }),
     // MediaDesign interno, ventas y administración
     task('t11', { title: 'Emitir factura IMS', client_id: 'c-ims', area: 'administration', type: 'administracion', requires_review: false, assignee_id: PABLO, stage: 'pendiente', due_date: t }),
     task('t12', { title: 'Preparar propuesta Veterinaria Patitas', area: 'sales', type: 'propuesta_redes', deal_id: 'd-patitas', assignee_id: YAMILA, reviewer_id: PABLO, stage: 'en_trabajo', due_date: addDays(t, 1), created_by: YAMILA }),
-    task('t13', { title: 'Reel de marca MediaDesign — detrás de escena', area: 'internal', type: 'reel', assignee_id: YAMILA, stage: 'pendiente', due_date: addDays(t, 6) }),
-    task('t14', { title: 'Actualizar portfolio de la web', area: 'internal', type: 'sitio_web', assignee_id: PABLO, stage: 'pendiente', priority: 'baja', due_date: addDays(t, 10) }),
+    task('t13', { title: 'Reel de marca MediaDesign — detrás de escena', area: 'internal', type: 'reel', assignee_id: null, stage: 'pendiente', due_date: addDays(t, 6) }),
+    task('t14', { title: 'Actualizar portfolio de la web', area: 'internal', type: 'sitio_web', assignee_id: null, stage: 'pendiente', priority: 'baja', due_date: addDays(t, 10) }),
     task('t15', { title: 'Revisar cobro Santa María', client_id: 'c-santamaria', area: 'administration', type: 'administracion', requires_review: false, assignee_id: PABLO, stage: 'aprobado' }),
     task('t16', { title: 'Responder mails de clientes', area: 'internal', type: 'otro', requires_review: false, assignee_id: PABLO, stage: 'pendiente', priority: 'baja', due_date: t }),
   ]
@@ -128,7 +128,14 @@ export function buildDemoDB(): DB {
     { ...base('n1', 15), user_id: PABLO, type: 'review_requested', entity_type: 'task', entity_id: 't1', message: 'Yamila te envió "Reel Ecografía" a revisión', read_at: null },
     { ...base('n2', 90), user_id: YAMILA, type: 'review_requested', entity_type: 'task', entity_id: 't8', message: 'Pablo te envió "Formulario de contacto + QA" a revisión', read_at: null },
     { ...base('n3', 60), user_id: YAMILA, type: 'approved', entity_type: 'task', entity_id: 't2', message: 'Pablo aprobó "Historia Día del Corazón"', read_at: null },
+    { ...base('n4', 30), user_id: YAMILA, type: 'take_request', entity_type: 'task', entity_id: 't7', message: 'Pablo quiere tomar "Flyer jornadas de endoscopía" para ayudarte', read_at: null },
   ]
 
-  return { clients, projects, deals, tasks, task_reviews, comments, task_links, ideas, events, payments, activity_log, notifications }
+  const messages: DB['messages'] = [
+    { ...base('m1', 1440), author_id: YAMILA, body: 'Los martes y jueves publicamos IMS. Las aprobaciones las da la Dra. Méndez.', pinned: true, task_id: null },
+    { ...base('m2', 95), author_id: PABLO, body: 'Subí la versión 2 del reel de Ecografía, cuando puedas fijate.', pinned: false, task_id: 't1' },
+    { ...base('m3', 40), author_id: YAMILA, body: 'Dale, a la tarde lo veo. ¿Me pasás el flyer de endoscopía si te sobra tiempo?', pinned: false, task_id: null },
+  ]
+
+  return { clients, projects, deals, tasks, task_reviews, comments, task_links, ideas, events, payments, activity_log, notifications, messages }
 }

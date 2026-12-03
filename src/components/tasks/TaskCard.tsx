@@ -2,6 +2,8 @@ import { daysFromToday, shortDate } from '../../lib/dates'
 import { outputLabel, PRIORITY_STYLE, STAGE_STYLE, stageLabel, TYPE_LABEL } from '../../lib/labels'
 import type { Task } from '../../lib/types'
 import { useApp } from '../../state/store'
+import type { ReactNode } from 'react'
+import { clientTone } from '../../lib/clientColor'
 import { Avatar, Badge, Icon } from '../ui'
 
 export function dueTone(task: Task): string {
@@ -12,7 +14,7 @@ export function dueTone(task: Task): string {
   return 'text-slate-500'
 }
 
-export default function TaskCard({ task, draggable, showClient = true }: { task: Task; draggable?: boolean; showClient?: boolean }) {
+export default function TaskCard({ task, draggable, showClient = true, footer }: { task: Task; draggable?: boolean; showClient?: boolean; footer?: ReactNode }) {
   const { openTask, member, clientName, db } = useApp()
   const comments = db.comments.filter((c) => c.task_id === task.id).length
   const client = clientName(task.client_id)
@@ -32,8 +34,11 @@ export default function TaskCard({ task, draggable, showClient = true }: { task:
         <h3 className="text-sm font-semibold leading-snug text-slate-900">{task.title}</h3>
         {task.current_version > 1 && <Badge className="bg-violet-100 text-violet-700">v{task.current_version}</Badge>}
       </div>
-      <p className="mb-2.5 truncate text-xs text-slate-500">
-        {showClient && (client || 'MediaDesign')} {showClient && '·'} {TYPE_LABEL[task.type]}
+      <p className="mb-2.5 flex items-center gap-1.5 truncate text-xs text-slate-500">
+        {showClient && <span className={`h-2 w-2 shrink-0 rounded-full ${clientTone(client).dot}`} />}
+        <span className="truncate">
+          {showClient && (client || 'MediaDesign')} {showClient && '·'} {TYPE_LABEL[task.type]}
+        </span>
       </p>
       <div className="mb-3 flex flex-wrap gap-1.5">
         {task.blocked && (
@@ -67,6 +72,11 @@ export default function TaskCard({ task, draggable, showClient = true }: { task:
           {task.stage === 'revision' && task.reviewer_id && <Avatar member={member(task.reviewer_id)} size={24} ring />}
         </span>
       </div>
+      {footer && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5" onClick={(e) => e.stopPropagation()}>
+          {footer}
+        </div>
+      )}
     </article>
   )
 }
@@ -77,6 +87,7 @@ export function TaskRow({ task }: { task: Task }) {
   return (
     <button onClick={() => openTask(task.id)} className="flex w-full items-center gap-3 px-5 py-3 text-left transition hover:bg-slate-50">
       <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${task.blocked ? 'bg-rose-500' : STAGE_STYLE[task.stage].dot}`} />
+      <span className={`hidden h-8 w-1 shrink-0 rounded-full sm:block ${clientTone(clientName(task.client_id)).dot}`} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium text-slate-900">{task.title}</span>
         <span className="block truncate text-xs text-slate-500">

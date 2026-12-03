@@ -23,6 +23,9 @@ export interface Api {
   remove(table: TableName, id: string): Promise<void>
   subscribe(workspaceId: string, onChange: (table: TableName | '*') => void): () => void
   presence(workspaceId: string, userId: string, onChange: (online: string[]) => void): () => void
+  onProfilesChange(cb: () => void): () => void
+  uploadAvatar(userId: string, file: Blob): Promise<string>
+  updateProfile(userId: string, patch: { name?: string; avatar_url?: string | null }): Promise<void>
   resetDemo?(): void
 }
 
@@ -34,7 +37,7 @@ const emptyDB = (): DB => Object.fromEntries(TABLES.map((t) => [t, []])) as unkn
 // una pestaña como Pablo y otra como Yamila y ver cómo se sincronizan.
 // =====================================================================
 
-const DB_KEY = 'mdos-demo-db-v1'
+const DB_KEY = 'mdos-demo-db-v2'
 const USER_KEY = 'mdos-demo-user'
 
 function readDemo(): DB {
@@ -54,6 +57,15 @@ function writeDemo(db: DB) {
     localStorage.setItem(DB_KEY, JSON.stringify(db))
   } catch {
     /* ignore */
+  }
+}
+
+const PROFILES_KEY = 'mdos-demo-profiles'
+function readDemoProfiles(): Record<string, { name?: string; avatar_url?: string | null }> {
+  try {
+    return JSON.parse(localStorage.getItem(PROFILES_KEY) || '{}')
+  } catch {
+    return {}
   }
 }
 
@@ -96,7 +108,8 @@ const demoApi: Api = {
     return () => demoListeners.delete(cb)
   },
   async loadWorkspace() {
-    return { workspaceId: DEMO_WORKSPACE, members: DEMO_MEMBERS }
+    const extra = readDemoProfiles()
+    return { workspaceId: DEMO_WORKSPACE, members: DEMO_MEMBERS.map((m) => ({ ...m, ...extra[m.id] })) }
   },
   async loadAll() {
     return readDemo()
@@ -144,6 +157,30 @@ const demoApi: Api = {
   presence(_ws, userId, onChange) {
     onChange([userId])
     return () => {}
+  },
+  onProfilesChange(cb) {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === PROFILES_KEY) cb()
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  },
+  async uploadAvatar(_userId, file) {
+    return await new Promise<string>((resolve, reject) => {
+      const r = new FileReader()
+      r.onload = () => resolve(String(r.result))
+      r.onerror = () => reject(new Error('No se pudo leer la imagen'))
+      r.readAsDataURL(file)
+    })
+  },
+  async updateProfile(userId, patch) {
+    const all = readDemoProfiles()
+    all[userId] = { ...all[userId], ...patch }
+    try {
+      localStorage.setItem(PROFILES_KEY, JSON.stringify(all))
+    } catch {
+      /* ignore */
+    }
   },
   resetDemo() {
     writeDemo(buildDemoDB())
@@ -205,7 +242,21 @@ const supabaseApi: Api = {
     return { workspaceId, members }
   },
   async loadAll(workspaceId) {
-    const entries = await Promise.all(TABLES.map(async (t) => [t, await supabaseApi.loadTable(t, workspaceId)] as const))
+    const entries = await Promise.all(
+      TABLES.map(async (t) => {
+        try {
+          return [t, await supabaseApi.loadTable(t, workspaceId)] as const
+        } catch (e) {
+          // Si una tabla nueva todavía no existe (falta correr un SQL), la app sigue andando sin ella
+          const msg = (e as { message?: string })?.message ?? ''
+          if (/does not exist|Could not find the table|schema cache/i.test(msg)) {
+            console.warn(`Tabla "${t}" no disponible todavía: corré el SQL de la última versión.`)
+            return [t, []] as const
+          }
+          throw e
+        }
+      }),
+    )
     return Object.fromEntries(entries) as unknown as DB
   },
   async loadTable(table, workspaceId) {
@@ -245,6 +296,25 @@ const supabaseApi: Api = {
     return () => {
       sb().removeChannel(channel)
     }
+  },
+  onProfilesChange(cb) {
+    const channel = sb()
+      .channel('mdos-profiles')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => cb())
+      .subscribe()
+    return () => {
+      sb().removeChannel(channel)
+    }
+  },
+  async uploadAvatar(userId, file) {
+    const path = `${userId}/avatar-${Date.now()}.jpg`
+    const { error } = await sb().storage.from('avatars').upload(path, file, { contentType: 'image/jpeg', upsert: true })
+    if (error) throw new Error(error.message)
+    return sb().storage.from('avatars').getPublicUrl(path).data.publicUrl
+  },
+  async updateProfile(userId, patch) {
+    const { error } = await sb().from('profiles').update(patch).eq('id', userId)
+    if (error) throw new Error(error.message)
   },
   presence(workspaceId, userId, onChange) {
     const channel = sb().channel(`mdos-presence-${workspaceId}`, { config: { presence: { key: userId } } })

@@ -4,14 +4,40 @@ import { Icon } from './Icon'
 
 export { Icon }
 
+/** Letras "MD" pixeladas (como el logo MEDIA DESIGN) en una grilla de 11×5. */
+const PIXEL_MD = ['X...X.XXXX.', 'XX.XX.X...X', 'X.X.X.X...X', 'X...X.X...X', 'X...X.XXXX.']
+export function pixelRects(x0: number, y0: number, cell: number, fill: string) {
+  const out: React.ReactElement[] = []
+  PIXEL_MD.forEach((row, r) =>
+    row.split('').forEach((c, col) => {
+      if (c === 'X') out.push(<rect key={`${fill}-${r}-${col}`} x={x0 + col * cell} y={y0 + r * cell} width={cell} height={cell} fill={fill} />)
+    }),
+  )
+  return out
+}
+
+/** Marca chica: monitor CRT con "MD" pixelado y glitch cian/magenta. */
 export function LogoMark({ size = 32 }: { size?: number }) {
+  const cell = 22
+  const x0 = 135
+  const y0 = 160
   return (
     <svg width={size} height={size} viewBox="0 0 512 512" aria-hidden="true">
-      <path d="M178 400 300 112h58L236 400z" fill="#00ffff" />
-      <path d="M244 400 366 112h40L284 400z" fill="#ff00ff" />
-      <path d="M112 400 234 112h40L152 400z" fill="#ffffff" opacity=".9" />
+      <rect x="196" y="398" width="120" height="40" fill="#cfc6ae" />
+      <rect x="132" y="430" width="248" height="36" rx="14" fill="#e6dec8" />
+      <rect x="52" y="56" width="408" height="350" rx="56" fill="#ece5d2" />
+      <rect x="92" y="96" width="328" height="238" rx="30" fill="#18375d" />
+      {pixelRects(x0 - 7, y0, cell, '#ff00ff')}
+      {pixelRects(x0 + 7, y0, cell, '#00ffff')}
+      {pixelRects(x0, y0, cell, '#ffffff')}
+      <circle cx="404" cy="372" r="11" fill="#22c55e" />
     </svg>
   )
+}
+
+/** Logo completo de la marca (monitor MEDIA DESIGN). */
+export function BrandMonitor({ className = '' }: { className?: string }) {
+  return <img src="/brand/monitor.webp" alt="MediaDesign — Estudio Digital Integral" className={className} draggable={false} />
 }
 
 const AVATAR_COLORS = ['bg-[#18375d] text-white', 'bg-[#ff00ff] text-white', 'bg-cyan-500 text-white', 'bg-violet-600 text-white']
@@ -19,9 +45,20 @@ const AVATAR_COLORS = ['bg-[#18375d] text-white', 'bg-[#ff00ff] text-white', 'bg
 export function Avatar({ member, size = 28, ring = false }: { member?: Member; size?: number; ring?: boolean }) {
   if (!member) {
     return (
-      <span className="grid shrink-0 place-items-center rounded-full border border-dashed border-slate-300 text-[10px] text-slate-400" style={{ width: size, height: size }} title="Sin asignar">
+      <span className="grid shrink-0 place-items-center rounded-full border border-dashed border-slate-300 text-[10px] text-slate-400" style={{ width: size, height: size }} title="Libre — sin asignar">
         —
       </span>
+    )
+  }
+  if (member.avatar_url) {
+    return (
+      <img
+        src={member.avatar_url}
+        alt={member.name}
+        title={member.name}
+        className={`shrink-0 rounded-full object-cover ${ring ? 'ring-2 ring-white' : ''}`}
+        style={{ width: size, height: size }}
+      />
     )
   }
   const color = member.name.toLowerCase().startsWith('y') ? AVATAR_COLORS[1] : member.name.toLowerCase().startsWith('p') ? AVATAR_COLORS[0] : AVATAR_COLORS[(member.name.charCodeAt(0) % 2) + 2]

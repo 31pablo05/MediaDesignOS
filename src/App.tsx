@@ -1,6 +1,8 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from './components/layout/AppLayout'
 import Calendario from './pages/Calendario'
+import Canal from './pages/Canal'
+import Equipo from './pages/Equipo'
 import ClienteDetalle from './pages/ClienteDetalle'
 import Clientes from './pages/Clientes'
 import Cobros from './pages/Cobros'
@@ -21,6 +23,8 @@ export default function App() {
           <Route element={<AppLayout />}>
             <Route index element={<Inicio />} />
             <Route path="mi-trabajo" element={<MiTrabajo />} />
+            <Route path="equipo" element={<Equipo />} />
+            <Route path="canal" element={<Canal />} />
             <Route path="vista-global" element={<VistaGlobal />} />
             <Route path="mediadesign" element={<MediaDesignBoard />} />
             <Route path="ideas" element={<Ideas />} />

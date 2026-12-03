@@ -83,6 +83,7 @@ export interface Task extends Base {
   scheduled_at: string | null
   current_version: number
   created_by: string | null
+  requested_by?: string | null
   updated_at?: string | null
   updated_by?: string | null
 }
@@ -157,6 +158,13 @@ export interface Notification extends Base {
   read_at: string | null
 }
 
+export interface Message extends Base {
+  author_id: string | null
+  body: string
+  pinned: boolean
+  task_id: string | null
+}
+
 export interface Tables {
   clients: Client
   projects: Project
@@ -170,12 +178,13 @@ export interface Tables {
   payments: Payment
   activity_log: Activity
   notifications: Notification
+  messages: Message
 }
 
 export type TableName = keyof Tables
 export const TABLES: TableName[] = [
   'clients', 'projects', 'deals', 'tasks', 'task_reviews', 'comments',
-  'task_links', 'ideas', 'events', 'payments', 'activity_log', 'notifications',
+  'task_links', 'ideas', 'events', 'payments', 'activity_log', 'notifications', 'messages',
 ]
 
 export type DB = { [K in TableName]: Tables[K][] }

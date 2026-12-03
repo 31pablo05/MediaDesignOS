@@ -6,7 +6,7 @@ import { Button, Field, Input, Modal, Select, Textarea } from '../ui'
 
 /** Modal para crear una tarea. Se abre con newTask(defaults) desde cualquier pantalla. */
 export default function TaskForm() {
-  const { taskDraft, closeTaskForm, db, members, userId, actions, openTask } = useApp()
+  const { taskDraft, closeTaskForm, db, members, actions, openTask } = useApp()
   const [f, setF] = useState<Partial<Task>>({})
   const [saving, setSaving] = useState(false)
 
@@ -18,11 +18,11 @@ export default function TaskForm() {
         area: taskDraft.client_id ? 'client_work' : taskDraft.area ?? 'client_work',
         priority: 'media',
         requires_review: true,
-        assignee_id: userId,
+        assignee_id: null,
         ...taskDraft,
       })
     }
-  }, [taskDraft, userId])
+  }, [taskDraft])
 
   if (!taskDraft) return null
   const set = <K extends keyof Task>(k: K, v: Task[K]) => setF((s) => ({ ...s, [k]: v }))
@@ -132,9 +132,9 @@ export default function TaskForm() {
             ))}
           </Select>
         </Field>
-        <Field label="Responsable">
+        <Field label="Responsable" hint="Libre = queda en el tablero para que la tome cualquiera">
           <Select value={f.assignee_id ?? ''} onChange={(e) => set('assignee_id', e.target.value || null)}>
-            <option value="">— Sin asignar —</option>
+            <option value="">Libre — cualquiera la puede tomar</option>
             {members.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}

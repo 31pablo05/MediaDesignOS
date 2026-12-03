@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from '../data/api'
 import { STAGE_LABEL, stageLabel } from '../lib/labels'
-import { TABLES, type CalEvent, type Client, type DB, type Deal, type Idea, type Member, type OutputStatus, type Payment, type Project, type Stage, type TableName, type Tables, type Task, type TaskLink } from '../lib/types'
+import { TABLES, type Message, type CalEvent, type Client, type DB, type Deal, type Idea, type Member, type OutputStatus, type Payment, type Project, type Stage, type TableName, type Tables, type Task, type TaskLink } from '../lib/types'
 import Login from '../pages/Login'
 import { LogoMark } from '../components/ui'
 
@@ -30,9 +30,16 @@ interface Ctx {
   toast: (message: string, tone?: 'ok' | 'error') => void
   toasts: Toast[]
   signOut: () => Promise<void>
+  /** Momento de la visita anterior (para resaltar lo nuevo) */
+  lastSeen: string
+  chatSeen: string
+  markChatSeen: () => void
+  refreshMembers: () => Promise<void>
   resetDemo: () => Promise<void>
   actions: ReturnType<typeof buildActions>
 }
+
+export const WIP_LIMIT = 3
 
 const AppContext = createContext<Ctx | null>(null)
 
@@ -79,6 +86,24 @@ function Workspace({ userId, children }: { userId: string; children: ReactNode }
   const [taskDraft, setTaskDraft] = useState<TaskDraft | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
+  const [lastSeen] = useState(() => {
+    const key = `mdos-lastseen-${userId}`
+    let prev = new Date(Date.now() - 86_400_000).toISOString()
+    try {
+      prev = localStorage.getItem(key) ?? prev
+      localStorage.setItem(key, new Date().toISOString())
+    } catch {
+      /* ignore */
+    }
+    return prev
+  })
+  const [chatSeen, setChatSeen] = useState(() => {
+    try {
+      return localStorage.getItem(`mdos-chatseen-${userId}`) ?? '1970-01-01T00:00:00Z'
+    } catch {
+      return '1970-01-01T00:00:00Z'
+    }
+  })
   const toastId = useRef(0)
 
   const toast = useCallback((message: string, tone: 'ok' | 'error' = 'ok') => {
@@ -129,9 +154,13 @@ function Workspace({ userId, children }: { userId: string; children: ReactNode }
       )
     })
     const offPresence = api.presence(workspaceId, userId, setOnline)
+    const offProfiles = api.onProfilesChange(() => {
+      api.loadWorkspace(userId).then((w) => setMembers(w.members)).catch(() => {})
+    })
     return () => {
       off()
       offPresence()
+      offProfiles()
       timers.forEach(clearTimeout)
     }
   }, [workspaceId, userId])
@@ -208,6 +237,21 @@ function Workspace({ userId, children }: { userId: string; children: ReactNode }
       toast,
       toasts,
       signOut: () => api.signOut(),
+      lastSeen,
+      chatSeen,
+      markChatSeen: () => {
+        const now = new Date().toISOString()
+        setChatSeen(now)
+        try {
+          localStorage.setItem(`mdos-chatseen-${userId}`, now)
+        } catch {
+          /* ignore */
+        }
+      },
+      refreshMembers: async () => {
+        const w = await api.loadWorkspace(userId)
+        setMembers(w.members)
+      },
       resetDemo: async () => {
         api.resetDemo?.()
         setDb(await api.loadAll(workspaceId))
@@ -215,7 +259,7 @@ function Workspace({ userId, children }: { userId: string; children: ReactNode }
       },
       actions: buildActions({ db, me, members, store, toast }),
     }
-  }, [workspaceId, members, userId, db, online, openTaskId, taskDraft, paletteOpen, toasts, toast])
+  }, [workspaceId, members, userId, db, online, openTaskId, taskDraft, paletteOpen, toasts, toast, lastSeen, chatSeen])
 
   if (error) return <Splash text={error} error />
   if (!ctx) return <Splash text="Cargando MediaDesign OS…" />
@@ -255,8 +299,80 @@ function buildActions({ db, me, members, store, toast }: ActionDeps) {
 
   const canReview = (task: Task) => task.reviewer_id === me.id || me.role === 'admin'
 
+  /** Cantidad de tareas "En trabajo" de una persona (sin contar la tarea que se está moviendo). */
+  const inProgress = (userId: string, exceptId?: string) =>
+    db.tasks.filter((t) => t.assignee_id === userId && t.stage === 'en_trabajo' && t.id !== exceptId).length
+
   const actions = {
     canReview,
+    inProgress,
+
+    /** Tomar una tarea libre: me la asigno y, si tengo lugar, la empiezo. */
+    async takeTask(task: Task): Promise<void> {
+      if (task.assignee_id && task.assignee_id !== me.id) return actions.requestTask(task)
+      const room = inProgress(me.id, task.id) < WIP_LIMIT
+      const startNow = room && task.stage === 'pendiente'
+      await store.update('tasks', task.id, { assignee_id: me.id, requested_by: null, ...(startNow ? { stage: 'en_trabajo' as const } : {}), updated_by: me.id })
+      log('task', task.id, 'tomó', task.title)
+      toast(startNow ? `Tomaste "${task.title}" — está en trabajo` : room ? `Tomaste "${task.title}"` : `Tomaste "${task.title}". Queda en tus pendientes: ya tenés ${WIP_LIMIT} en trabajo`)
+    },
+
+    /** Pedirle al otro una tarea que tiene asignada. */
+    async requestTask(task: Task): Promise<void> {
+      if (!task.assignee_id) return actions.takeTask(task)
+      if (task.requested_by) {
+        toast('Esa tarea ya tiene un pedido pendiente', 'error')
+        return
+      }
+      await store.update('tasks', task.id, { requested_by: me.id })
+      notify(task.assignee_id, 'take_request', task.id, `${me.name} quiere tomar "${task.title}" para ayudarte`)
+      log('task', task.id, 'pidió tomar', task.title)
+      toast(`Le pediste "${task.title}" a ${members.find((m) => m.id === task.assignee_id)?.name ?? 'tu socio/a'}`)
+    },
+
+    /** El dueño de la tarea acepta o rechaza el pedido. */
+    async respondRequest(task: Task, accept: boolean) {
+      const requester = task.requested_by
+      if (!requester) return
+      if (accept) {
+        await store.update('tasks', task.id, { assignee_id: requester, requested_by: null, updated_by: me.id })
+        notify(requester, 'take_accepted', task.id, `${me.name} te pasó "${task.title}"`)
+        log('task', task.id, 'pasó la tarea', task.title)
+        toast('Tarea pasada')
+      } else {
+        await store.update('tasks', task.id, { requested_by: null })
+        notify(requester, 'take_rejected', task.id, `${me.name} prefiere quedarse con "${task.title}"`)
+        toast('Pedido rechazado')
+      }
+    },
+
+    /** Cancelar mi pedido. */
+    async cancelRequest(task: Task) {
+      await store.update('tasks', task.id, { requested_by: null })
+    },
+
+    /** Devolver una tarea al tablero para que la tome cualquiera. */
+    async releaseTask(task: Task) {
+      await store.update('tasks', task.id, { assignee_id: null, requested_by: null, stage: task.stage === 'en_trabajo' ? 'pendiente' : task.stage, updated_by: me.id })
+      log('task', task.id, 'liberó', task.title)
+      toast(`"${task.title}" quedó libre para tomar`)
+    },
+
+    // ---------- Canal del equipo ----------
+    async sendMessage(body: string, taskId: string | null) {
+      await store.insert('messages', { author_id: me.id, body, task_id: taskId, pinned: false })
+    },
+    togglePin: (m: Message) => store.update('messages', m.id, { pinned: !m.pinned }),
+    deleteMessage: (id: string) => store.remove('messages', id),
+
+    // ---------- Perfil ----------
+    async updateAvatar(file: Blob) {
+      const url = await api.uploadAvatar(me.id, file)
+      await api.updateProfile(me.id, { avatar_url: url })
+    },
+    async removeAvatar() {
+      await api.updateProfile(me.id, { avatar_url: null })
+    },
     isException: (task: Task) => task.reviewer_id !== me.id,
 
     async createTask(input: Partial<Task>) {
@@ -266,7 +382,7 @@ function buildActions({ db, me, members, store, toast }: ActionDeps) {
         type: 'otro', priority: 'media', requires_review: true,
         stage: 'pendiente', output_status: 'sin_programar', blocked: false,
         due_date: null, scheduled_at: null, current_version: 1,
-        assignee_id: me.id, reviewer_id: null,
+        assignee_id: null, reviewer_id: null,
         ...input,
         area,
         created_by: me.id,
@@ -309,6 +425,17 @@ function buildActions({ db, me, members, store, toast }: ActionDeps) {
           return
         }
         return actions.approve(task)
+      }
+      if (stage === 'en_trabajo') {
+        const owner = task.assignee_id ?? me.id
+        if (inProgress(owner, task.id) >= WIP_LIMIT) {
+          const who = owner === me.id ? 'Ya tenés' : `${members.find((m) => m.id === owner)?.name ?? 'Esa persona'} ya tiene`
+          toast(`${who} ${WIP_LIMIT} tareas en trabajo. Terminá o enviá una a revisión primero.`, 'error')
+          return
+        }
+        await store.update('tasks', task.id, { stage, assignee_id: owner, updated_by: me.id })
+        log('task', task.id, task.assignee_id ? 'empezó a trabajar en' : 'tomó y empezó', task.title)
+        return
       }
       await store.update('tasks', task.id, { stage, updated_by: me.id })
       log('task', task.id, `movió a ${STAGE_LABEL[stage]}`, task.title)
