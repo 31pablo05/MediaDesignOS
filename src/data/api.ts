@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase'
+import { supabase, SUPABASE_KEY, SUPABASE_URL } from '../lib/supabase'
 import { TABLES, type DB, type Member, type TableName, type Tables } from '../lib/types'
 import { buildDemoDB, DEMO_MEMBERS, DEMO_WORKSPACE } from './demoSeed'
 
@@ -26,8 +26,18 @@ export interface Api {
   onProfilesChange(cb: () => void): () => void
   uploadAvatar(userId: string, file: Blob): Promise<string>
   updateProfile(userId: string, patch: { name?: string; avatar_url?: string | null }): Promise<void>
+  /** Sube una pieza (imagen o video) a la carpeta privada, informando el avance 0–100. */
+  uploadPiece(path: string, file: Blob, contentType: string, onProgress?: (pct: number) => void): Promise<void>
+  /** Enlaces temporales para ver las piezas (duran 1 hora). */
+  pieceUrls(paths: string[]): Promise<Record<string, string>>
+  /** Enlace temporal que fuerza la descarga con el nombre indicado. */
+  pieceDownloadUrl(path: string, name: string): Promise<string>
+  removePieces(paths: string[]): Promise<void>
   resetDemo?(): void
 }
+
+/** En modo demo las piezas viven solo en memoria (se pierden al recargar). */
+const demoPieces = new Map<string, string>()
 
 const emptyDB = (): DB => Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as DB
 
@@ -173,6 +183,23 @@ const demoApi: Api = {
       r.readAsDataURL(file)
     })
   },
+  async uploadPiece(path, file, _type, onProgress) {
+    onProgress?.(100)
+    demoPieces.set(path, URL.createObjectURL(file))
+  },
+  async pieceUrls(paths) {
+    return Object.fromEntries(paths.filter((p) => demoPieces.has(p)).map((p) => [p, demoPieces.get(p)!]))
+  },
+  async pieceDownloadUrl(path) {
+    return demoPieces.get(path) ?? ''
+  },
+  async removePieces(paths) {
+    paths.forEach((p) => {
+      const u = demoPieces.get(p)
+      if (u) URL.revokeObjectURL(u)
+      demoPieces.delete(p)
+    })
+  },
   async updateProfile(userId, patch) {
     const all = readDemoProfiles()
     all[userId] = { ...all[userId], ...patch }
@@ -308,9 +335,57 @@ const supabaseApi: Api = {
   },
   async uploadAvatar(userId, file) {
     const path = `${userId}/avatar-${Date.now()}.jpg`
-    const { error } = await sb().storage.from('avatars').upload(path, file, { contentType: 'image/jpeg', upsert: true })
+    const { error } = await sb().storage.from('avatars').upload(path, file, { contentType: 'image/jpeg', upsert: false })
     if (error) throw new Error(error.message)
     return sb().storage.from('avatars').getPublicUrl(path).data.publicUrl
+  },
+  async uploadPiece(path, file, contentType, onProgress) {
+    // Se usa XHR (y no el SDK) para poder mostrar el porcentaje de subida de los videos
+    const { data } = await sb().auth.getSession()
+    const token = data.session?.access_token
+    if (!token) throw new Error('Tu sesión venció: volvé a entrar')
+    const encoded = path.split('/').map(encodeURIComponent).join('/')
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', `${SUPABASE_URL}/storage/v1/object/piezas/${encoded}`)
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+      xhr.setRequestHeader('apikey', SUPABASE_KEY)
+      xhr.setRequestHeader('Content-Type', contentType)
+      xhr.setRequestHeader('x-upsert', 'false')
+      xhr.setRequestHeader('cache-control', 'max-age=31536000')
+      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(Math.round((e.loaded / e.total) * 100))
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) return resolve()
+        let msg = xhr.responseText
+        try {
+          msg = JSON.parse(xhr.responseText).message ?? msg
+        } catch {
+          /* ignore */
+        }
+        if (xhr.status === 413 || /too large|exceeded the maximum/i.test(msg)) msg = 'el archivo pesa más de 50 MB'
+        else if (/bucket not found/i.test(msg)) msg = 'falta correr supabase/ajustes-v0.5.sql'
+        else if (/mime type/i.test(msg)) msg = 'ese tipo de archivo no se acepta (solo imágenes y videos)'
+        reject(new Error(msg || `error ${xhr.status}`))
+      }
+      xhr.onerror = () => reject(new Error('Failed to fetch'))
+      xhr.send(file)
+    })
+  },
+  async pieceUrls(paths) {
+    if (paths.length === 0) return {}
+    const { data, error } = await sb().storage.from('piezas').createSignedUrls(paths, 3600)
+    if (error) throw new Error(error.message)
+    return Object.fromEntries((data ?? []).filter((d) => d.signedUrl && d.path).map((d) => [d.path as string, d.signedUrl as string]))
+  },
+  async pieceDownloadUrl(path, name) {
+    const { data, error } = await sb().storage.from('piezas').createSignedUrl(path, 600, { download: name })
+    if (error) throw new Error(error.message)
+    return data.signedUrl
+  },
+  async removePieces(paths) {
+    if (paths.length === 0) return
+    const { error } = await sb().storage.from('piezas').remove(paths)
+    if (error) throw new Error(error.message)
   },
   async updateProfile(userId, patch) {
     const { error } = await sb().from('profiles').update(patch).eq('id', userId)

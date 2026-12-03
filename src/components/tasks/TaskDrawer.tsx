@@ -4,6 +4,7 @@ import { AREA_LABEL, BLOCK_REASONS, LINK_LABEL, outputLabel, STAGE_LABEL, STAGE_
 import type { Area, LinkType, OutputStatus, Priority, Stage, Task, TaskType } from '../../lib/types'
 import { useApp } from '../../state/store'
 import { Avatar, Badge, Button, Drawer, Icon, Input, Modal, Select, Textarea } from '../ui'
+import { PiecesPanel } from './Pieces'
 
 export default function TaskDrawer() {
   const { openTaskId, openTask, db } = useApp()
@@ -58,6 +59,7 @@ function TaskDetail({ task }: { task: Task }) {
 
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
         <FlowPanel task={task} />
+        <PiecesPanel task={task} />
         <InfoPanel task={task} />
         <BlockPanel task={task} />
         {task.stage === 'aprobado' && <OutputPanel task={task} />}
@@ -549,7 +551,7 @@ function LinksPanel({ task }: { task: Task }) {
 
   return (
     <Panel
-      title="Archivos y herramientas"
+      title="Enlaces"
       icon="link"
       right={
         !adding && (
@@ -559,7 +561,7 @@ function LinksPanel({ task }: { task: Task }) {
         )
       }
     >
-      {links.length === 0 && !adding && <p className="text-sm text-slate-400">Sin enlaces. Guardá acá el link de Canva, Drive, CapCut o GitHub.</p>}
+      {links.length === 0 && !adding && <p className="text-sm text-slate-400">Sin enlaces. Guardá acá el link editable de Canva, Drive, CapCut o GitHub.</p>}
       <div className="grid gap-2 sm:grid-cols-2">
         {links.map((l) => (
           <div key={l.id} className="group flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2">

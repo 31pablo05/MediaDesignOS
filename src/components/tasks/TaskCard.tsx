@@ -17,6 +17,8 @@ export function dueTone(task: Task): string {
 export default function TaskCard({ task, draggable, showClient = true, footer }: { task: Task; draggable?: boolean; showClient?: boolean; footer?: ReactNode }) {
   const { openTask, member, clientName, db } = useApp()
   const comments = db.comments.filter((c) => c.task_id === task.id).length
+  const pieces = db.task_files.filter((f) => f.task_id === task.id && f.version === task.current_version)
+  const hasVideo = pieces.some((f) => f.kind === 'video')
   const client = clientName(task.client_id)
   return (
     <article
@@ -60,6 +62,11 @@ export default function TaskCard({ task, draggable, showClient = true, footer }:
             <>
               <Icon name="calendar" size={13} /> {shortDate(task.due_date)}
             </>
+          )}
+          {pieces.length > 0 && (
+            <span className="ml-2 flex items-center gap-1 text-cyan-700" title={`${pieces.length} pieza${pieces.length > 1 ? 's' : ''} subida${pieces.length > 1 ? 's' : ''}`}>
+              <Icon name={hasVideo ? 'play' : 'image'} size={13} /> {pieces.length}
+            </span>
           )}
           {comments > 0 && (
             <span className="ml-2 flex items-center gap-1 text-slate-400">

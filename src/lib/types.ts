@@ -165,6 +165,24 @@ export interface Message extends Base {
   task_id: string | null
 }
 
+export interface TaskFile extends Base {
+  task_id: string
+  kind: 'image' | 'video'
+  /** Ruta dentro de la carpeta privada "piezas" */
+  path: string
+  thumb_path: string | null
+  name: string | null
+  mime: string | null
+  size: number
+  width: number | null
+  height: number | null
+  duration: number | null
+  /** Versión de la tarea cuando se subió (1, 2, 3… según los pedidos de cambios) */
+  version: number
+  position: number
+  created_by: string | null
+}
+
 export interface Tables {
   clients: Client
   projects: Project
@@ -179,12 +197,13 @@ export interface Tables {
   activity_log: Activity
   notifications: Notification
   messages: Message
+  task_files: TaskFile
 }
 
 export type TableName = keyof Tables
 export const TABLES: TableName[] = [
   'clients', 'projects', 'deals', 'tasks', 'task_reviews', 'comments',
-  'task_links', 'ideas', 'events', 'payments', 'activity_log', 'notifications', 'messages',
+  'task_links', 'ideas', 'events', 'payments', 'activity_log', 'notifications', 'messages', 'task_files',
 ]
 
 export type DB = { [K in TableName]: Tables[K][] }

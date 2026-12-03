@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from '../data/api'
 import { STAGE_LABEL, stageLabel } from '../lib/labels'
-import { TABLES, type Message, type CalEvent, type Client, type DB, type Deal, type Idea, type Member, type OutputStatus, type Payment, type Project, type Stage, type TableName, type Tables, type Task, type TaskLink } from '../lib/types'
+import { TABLES, type Message, type CalEvent, type Client, type DB, type Deal, type Idea, type Member, type OutputStatus, type Payment, type Project, type Stage, type TableName, type Tables, type Task, type TaskFile, type TaskLink } from '../lib/types'
 import Login from '../pages/Login'
 import { LogoMark } from '../components/ui'
+import { prepareFile } from '../lib/media'
 
 type Toast = { id: number; message: string; tone: 'ok' | 'error' }
 
@@ -257,7 +258,7 @@ function Workspace({ userId, children }: { userId: string; children: ReactNode }
         setDb(await api.loadAll(workspaceId))
         toast('Datos de ejemplo reiniciados')
       },
-      actions: buildActions({ db, me, members, store, toast }),
+      actions: buildActions({ db, me, members, store, toast, workspaceId }),
     }
   }, [workspaceId, members, userId, db, online, openTaskId, taskDraft, paletteOpen, toasts, toast, lastSeen, chatSeen])
 
@@ -280,9 +281,18 @@ interface ActionDeps {
     remove(table: TableName, id: string): Promise<void>
   }
   toast: (m: string, tone?: 'ok' | 'error') => void
+  workspaceId: string
 }
 
-function buildActions({ db, me, members, store, toast }: ActionDeps) {
+/** Avance de una subida de piezas, para mostrar en pantalla. */
+export interface UploadProgress {
+  index: number
+  total: number
+  name: string
+  pct: number
+}
+
+function buildActions({ db, me, members, store, toast, workspaceId }: ActionDeps) {
   const log = (entity_type: string, entity_id: string, action: string, title: string) =>
     store.insert('activity_log', { user_id: me.id, entity_type, entity_id, action, metadata: { title } }).catch(() => {})
 
@@ -402,7 +412,70 @@ function buildActions({ db, me, members, store, toast }: ActionDeps) {
       }
     },
 
+    /**
+     * Sube imágenes y videos a una tarea. Las imágenes grandes se achican antes de subir,
+     * y a cada pieza se le genera una miniatura liviana para no gastar datos.
+     */
+    async addPieces(task: Task, files: File[], onProgress?: (p: UploadProgress) => void): Promise<number> {
+      const existing = db.task_files.filter((f) => f.task_id === task.id && f.version === task.current_version).length
+      let done = 0
+      for (const [i, file] of files.entries()) {
+        const step = (pct: number) => onProgress?.({ index: i, total: files.length, name: file.name, pct })
+        try {
+          step(0)
+          const piece = await prepareFile(file)
+          const id = crypto.randomUUID()
+          const folder = `${workspaceId}/${task.id}`
+          const path = `${folder}/${id}.${piece.ext}`
+          const thumbPath = piece.thumb ? `${folder}/${id}-mini.jpg` : null
+          if (piece.thumb && thumbPath) await api.uploadPiece(thumbPath, piece.thumb, 'image/jpeg')
+          await api.uploadPiece(path, piece.file, piece.mime, step)
+          await store.insert('task_files', {
+            task_id: task.id,
+            kind: piece.kind,
+            path,
+            thumb_path: thumbPath,
+            name: piece.name,
+            mime: piece.mime,
+            size: piece.file.size + (piece.thumb?.size ?? 0),
+            width: piece.width,
+            height: piece.height,
+            duration: piece.duration,
+            version: task.current_version,
+            position: existing + i,
+            created_by: me.id,
+          })
+          done++
+        } catch (e) {
+          toast(`No se pudo subir "${file.name}": ${errorText(e)}`, 'error')
+        }
+      }
+      if (done > 0) {
+        log('task', task.id, done === 1 ? 'subió una pieza a' : `subió ${done} piezas a`, task.title)
+        toast(done === 1 ? 'Pieza subida' : `${done} piezas subidas`)
+      }
+      return done
+    },
+
+    /** Borra piezas: primero los archivos y después el registro. */
+    async removePieces(files: TaskFile[]): Promise<void> {
+      if (files.length === 0) return
+      const paths = files.flatMap((f) => [f.path, f.thumb_path]).filter(Boolean) as string[]
+      try {
+        await api.removePieces(paths)
+      } catch (e) {
+        toast(`No se pudieron borrar los archivos: ${errorText(e)}`, 'error')
+        return
+      }
+      await Promise.all(files.map((f) => store.remove('task_files', f.id).catch(() => {})))
+    },
+
     async deleteTask(task: Task) {
+      const files = db.task_files.filter((f) => f.task_id === task.id)
+      if (files.length) {
+        await api.removePieces(files.flatMap((f) => [f.path, f.thumb_path]).filter(Boolean) as string[]).catch(() => {})
+        await Promise.all(files.map((f) => store.remove('task_files', f.id).catch(() => {})))
+      }
       await store.remove('tasks', task.id)
       toast('Tarea eliminada')
     },

@@ -137,5 +137,5 @@ export function buildDemoDB(): DB {
     { ...base('m3', 40), author_id: YAMILA, body: 'Dale, a la tarde lo veo. ¿Me pasás el flyer de endoscopía si te sobra tiempo?', pinned: false, task_id: null },
   ]
 
-  return { clients, projects, deals, tasks, task_reviews, comments, task_links, ideas, events, payments, activity_log, notifications, messages }
+  return { clients, projects, deals, tasks, task_reviews, comments, task_links, ideas, events, payments, activity_log, notifications, messages, task_files: [] }
 }

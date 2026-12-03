@@ -228,6 +228,27 @@ create table messages (
   created_at timestamptz default now()
 );
 
+-- Piezas (imágenes y videos) subidas a cada tarea. El archivo vive en Storage → "piezas".
+create table task_files (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  task_id uuid not null references tasks(id) on delete cascade,
+  kind text not null check (kind in ('image', 'video')),
+  path text not null,
+  thumb_path text,
+  name text,
+  mime text,
+  size bigint not null default 0,
+  width int,
+  height int,
+  duration numeric,
+  version int not null default 1,
+  position int not null default 0,
+  created_by uuid references profiles(id),
+  created_at timestamptz default now()
+);
+create index task_files_task_idx on task_files(task_id);
+
 -- ==========================================================
 -- SEGURIDAD (Row Level Security)
 -- ==========================================================
@@ -257,7 +278,7 @@ do $$
 declare
   t text;
   tbls text[] := array['clients','projects','deals','tasks','task_reviews','comments',
-                       'task_links','ideas','events','payments','activity_log','notifications','messages'];
+                       'task_links','ideas','events','payments','activity_log','notifications','messages','task_files'];
 begin
   foreach t in array tbls loop
     execute format('alter table %I enable row level security', t);
@@ -290,7 +311,7 @@ for each row execute function set_updated_at();
 
 alter publication supabase_realtime add table
   tasks, task_reviews, comments, task_links, notifications, ideas,
-  clients, projects, deals, events, payments, activity_log, messages, profiles;
+  clients, projects, deals, events, payments, activity_log, messages, profiles, task_files;
 
 -- ==========================================================
 -- FOTOS DE PERFIL (Storage)
@@ -299,9 +320,29 @@ alter publication supabase_realtime add table
 insert into storage.buckets (id, name, public) values ('avatars', 'avatars', true)
 on conflict (id) do nothing;
 
+create policy "avatars_select" on storage.objects for select to authenticated
+  using (bucket_id = 'avatars');
 create policy "avatars_insert_own" on storage.objects for insert to authenticated
   with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "avatars_update_own" on storage.objects for update to authenticated
   using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "avatars_delete_own" on storage.objects for delete to authenticated
   using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ==========================================================
+-- PIEZAS (Storage privado, máx. 50 MB por archivo)
+-- ==========================================================
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('piezas', 'piezas', false, 52428800, array['image/*', 'video/*'])
+on conflict (id) do nothing;
+
+create policy "piezas_select" on storage.objects for select to authenticated
+  using (bucket_id = 'piezas' and (storage.foldername(name))[1] in
+    (select workspace_id::text from workspace_members where user_id = auth.uid()));
+create policy "piezas_insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'piezas' and (storage.foldername(name))[1] in
+    (select workspace_id::text from workspace_members where user_id = auth.uid()));
+create policy "piezas_delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'piezas' and (storage.foldername(name))[1] in
+    (select workspace_id::text from workspace_members where user_id = auth.uid()));
