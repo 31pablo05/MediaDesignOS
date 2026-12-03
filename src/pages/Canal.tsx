@@ -3,6 +3,7 @@ import { Avatar, Button, Card, EmptyState, Icon, PageHeader } from '../component
 import { relativeTime, shortDate, timeOf, localDay } from '../lib/dates'
 import type { Message } from '../lib/types'
 import { useApp } from '../state/store'
+import { AlertsBanner } from '../components/AlertsSetup'
 
 /** Canal del equipo: mensajes de trabajo, con tarea vinculada y mensajes fijados. */
 export default function Canal() {
@@ -21,6 +22,8 @@ export default function Canal() {
   return (
     <div className="flex h-[calc(100dvh-8.5rem)] flex-col">
       <PageHeader title="Canal del equipo" icon="message" subtitle="Lo de trabajo, acá. Vinculá la tarea y fijá lo importante; WhatsApp queda para lo demás." />
+
+      <AlertsBanner />
 
       {pinned.length > 0 && (
         <Card className="mb-3 border-amber-200 bg-amber-50/70 px-4 py-3">

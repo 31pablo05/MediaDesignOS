@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import LiveAlerts from './LiveAlerts'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { relativeTime } from '../../lib/dates'
 import { useApp } from '../../state/store'
@@ -48,6 +49,7 @@ export default function AppLayout() {
       <DealFormHost />
       <ClientFormHost />
       <Toasts />
+      <LiveAlerts />
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 
 import { Avatar, Badge, Button, Card, CardHeader, Field, Input, Modal, PageHeader } from '../components/ui'
 import { api } from '../data/api'
 import { useApp } from '../state/store'
+import { AlertsCard } from '../components/AlertsSetup'
 import { fileSize, mb, STORAGE_LIMIT_MB } from '../lib/media'
 import type { TaskFile } from '../lib/types'
 
@@ -41,6 +42,7 @@ export default function Configuracion() {
         </Card>
 
         <ProfilePhoto />
+        <AlertsCard />
         <PiecesStorage />
         {mode === 'supabase' && <ChangePassword />}
 
