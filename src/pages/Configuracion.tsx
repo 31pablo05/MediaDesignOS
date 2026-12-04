@@ -3,6 +3,7 @@ import { Avatar, Badge, Button, Card, CardHeader, Field, Input, Modal, PageHeade
 import { api } from '../data/api'
 import { useApp } from '../state/store'
 import { AlertsCard } from '../components/AlertsSetup'
+import { InstallAppCard } from '../components/InstallApp'
 import { fileSize, mb, STORAGE_LIMIT_MB } from '../lib/media'
 import type { TaskFile } from '../lib/types'
 
@@ -42,6 +43,7 @@ export default function Configuracion() {
         </Card>
 
         <ProfilePhoto />
+        <InstallAppCard />
         <AlertsCard />
         <PiecesStorage />
         {mode === 'supabase' && <ChangePassword />}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import LiveAlerts from './LiveAlerts'
+import { InstallAppButton } from '../InstallApp'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { relativeTime } from '../../lib/dates'
 import { useApp } from '../../state/store'
@@ -86,6 +87,7 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
           </div>
 
           <div className="border-t border-white/10 pt-4">
+            <InstallAppButton />
             <p className="mb-2 flex items-center gap-2 px-3 text-xs text-slate-400">
               <span className="h-2 w-2 rounded-full bg-emerald-400" /> Colaboradores
             </p>
