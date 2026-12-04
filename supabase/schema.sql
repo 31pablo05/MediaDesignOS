@@ -225,6 +225,9 @@ create table messages (
   body text not null,
   pinned boolean not null default false,
   task_id uuid references tasks(id) on delete set null,
+  -- text | image | video | audio | sticker
+  kind text not null default 'text',
+  attachment jsonb,
   created_at timestamptz default now()
 );
 
@@ -334,7 +337,7 @@ create policy "avatars_delete_own" on storage.objects for delete to authenticate
 -- ==========================================================
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('piezas', 'piezas', false, 52428800, array['image/*', 'video/*'])
+values ('piezas', 'piezas', false, 52428800, array['image/*', 'video/*', 'audio/*'])
 on conflict (id) do nothing;
 
 create policy "piezas_select" on storage.objects for select to authenticated

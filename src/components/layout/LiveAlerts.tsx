@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { messagePreview } from '../../lib/messages'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { getAlertPrefs, playTone, registerServiceWorker, showSystemNotification, unlockAudio } from '../../lib/alerts'
 import { useApp } from '../../state/store'
@@ -60,7 +61,7 @@ export default function LiveAlerts() {
     if (prefs.system && !watching) {
       const last = incoming[incoming.length - 1]
       const name = member(last.author_id)?.name ?? 'Tu socio/a'
-      const body = incoming.length > 1 ? `${incoming.length} mensajes nuevos · ${last.body}` : last.body
+      const body = incoming.length > 1 ? `${incoming.length} mensajes nuevos · ${messagePreview(last)}` : messagePreview(last)
       showSystemNotification(`${name} en el Canal`, body.slice(0, 180), '/canal', 'mdos-canal')
     }
   }, [db.messages, userId, member])

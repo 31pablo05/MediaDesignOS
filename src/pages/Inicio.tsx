@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { messagePreview } from '../lib/messages'
 import { TaskRow } from '../components/tasks/TaskCard'
 import { Avatar, Badge, BrandMonitor, Button, Card, CardHeader, EmptyState, Icon } from '../components/ui'
 import { clientTone } from '../lib/clientColor'
@@ -200,7 +201,7 @@ export default function Inicio() {
             <div className="space-y-3 px-5 py-4">
               {pinned.map((m) => (
                 <p key={m.id} className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
-                  📌 {m.body}
+                  📌 {messagePreview(m)}
                 </p>
               ))}
               {lastMsgs.length === 0 && <p className="text-sm text-slate-500">Todavía no hay mensajes.</p>}
@@ -208,7 +209,7 @@ export default function Inicio() {
                 <div key={m.id} className="flex gap-2.5">
                   <Avatar member={member(m.author_id)} size={24} />
                   <p className="min-w-0 text-sm text-slate-700">
-                    <b>{member(m.author_id)?.name}:</b> <span className="line-clamp-2">{m.body}</span>
+                    <b>{member(m.author_id)?.name}:</b> <span className="line-clamp-2">{messagePreview(m)}</span>
                   </p>
                 </div>
               ))}

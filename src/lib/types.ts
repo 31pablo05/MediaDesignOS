@@ -158,11 +158,31 @@ export interface Notification extends Base {
   read_at: string | null
 }
 
+export type MessageKind = 'text' | 'image' | 'video' | 'audio' | 'sticker'
+
+export interface MessageAttachment {
+  /** Ruta en la carpeta privada "piezas" (fotos, videos y audios) */
+  path?: string
+  thumb_path?: string | null
+  mime?: string
+  size?: number
+  width?: number | null
+  height?: number | null
+  /** Segundos (audios y videos) */
+  duration?: number | null
+  name?: string
+  /** Para los stickers: cuál de la colección */
+  sticker?: string
+}
+
 export interface Message extends Base {
   author_id: string | null
   body: string
   pinned: boolean
   task_id: string | null
+  /** Puede faltar en mensajes viejos: se toma como texto */
+  kind?: MessageKind
+  attachment?: MessageAttachment | null
 }
 
 export interface TaskFile extends Base {

@@ -43,7 +43,7 @@ end $$;
 -- 3) Carpeta PRIVADA "piezas": solo la ven los integrantes del workspace.
 --    Máximo 50 MB por archivo (el límite del plan gratis), solo imágenes y videos.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('piezas', 'piezas', false, 52428800, array['image/*', 'video/*'])
+values ('piezas', 'piezas', false, 52428800, array['image/*', 'video/*', 'audio/*'])
 on conflict (id) do update
   set public = false,
       file_size_limit = excluded.file_size_limit,

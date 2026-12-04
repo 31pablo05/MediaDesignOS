@@ -51,7 +51,7 @@ export function useApp(): Ctx {
 }
 
 /** Traduce los errores más comunes de red / Supabase a algo entendible. */
-function errorText(e: unknown): string {
+export function errorText(e: unknown): string {
   const msg = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e)
   if (/fetch|network|Failed to fetch/i.test(msg)) return 'sin conexión, revisá internet y probá de nuevo'
   if (/row-level security|permission denied/i.test(msg)) return 'no tenés permiso (¿tu usuario está en el workspace?)'
@@ -370,10 +370,50 @@ function buildActions({ db, me, members, store, toast, workspaceId }: ActionDeps
 
     // ---------- Canal del equipo ----------
     async sendMessage(body: string, taskId: string | null) {
+      // Solo texto: no manda las columnas nuevas, así funciona aunque falte el SQL v0.7
       await store.insert('messages', { author_id: me.id, body, task_id: taskId, pinned: false })
     },
+    async sendSticker(sticker: string, taskId: string | null) {
+      await store.insert('messages', { author_id: me.id, body: '', task_id: taskId, pinned: false, kind: 'sticker', attachment: { sticker } })
+    },
+    /** Foto o video al Canal: se achica, se le hace miniatura y se sube a la carpeta privada. */
+    async sendMedia(file: File, caption: string, taskId: string | null, onProgress?: (pct: number) => void): Promise<void> {
+      const piece = await prepareFile(file)
+      const id = crypto.randomUUID()
+      const folder = `${workspaceId}/canal`
+      const path = `${folder}/${id}.${piece.ext}`
+      const thumbPath = piece.thumb ? `${folder}/${id}-mini.jpg` : null
+      if (piece.thumb && thumbPath) await api.uploadPiece(thumbPath, piece.thumb, 'image/jpeg')
+      await api.uploadPiece(path, piece.file, piece.mime, onProgress)
+      await store.insert('messages', {
+        author_id: me.id,
+        body: caption,
+        task_id: taskId,
+        pinned: false,
+        kind: piece.kind,
+        attachment: { path, thumb_path: thumbPath, mime: piece.mime, size: piece.file.size, width: piece.width, height: piece.height, duration: piece.duration, name: piece.name },
+      })
+    },
+    /** Nota de voz grabada desde la app. */
+    async sendAudio(blob: Blob, mime: string, duration: number, taskId: string | null, onProgress?: (pct: number) => void): Promise<void> {
+      const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'
+      const path = `${workspaceId}/canal/${crypto.randomUUID()}.${ext}`
+      await api.uploadPiece(path, blob, mime.split(';')[0], onProgress)
+      await store.insert('messages', {
+        author_id: me.id,
+        body: '',
+        task_id: taskId,
+        pinned: false,
+        kind: 'audio',
+        attachment: { path, mime: mime.split(';')[0], size: blob.size, duration },
+      })
+    },
     togglePin: (m: Message) => store.update('messages', m.id, { pinned: !m.pinned }),
-    deleteMessage: (id: string) => store.remove('messages', id),
+    async deleteMessage(m: Message) {
+      const paths = [m.attachment?.path, m.attachment?.thumb_path].filter(Boolean) as string[]
+      if (paths.length) await api.removePieces(paths).catch(() => {})
+      await store.remove('messages', m.id)
+    },
 
     // ---------- Perfil ----------
     async updateAvatar(file: Blob) {
