@@ -4,7 +4,7 @@ import { setMascotPrefs, useMascotPrefs, type MascotSay } from '../../lib/mascot
 import { useApp } from '../../state/store'
 import { openAssistant } from '../assistant/Assistant'
 import { Icon } from '../ui'
-import { PetArt, PETS, type Mood } from './Pets'
+import { CLIPS, clipsSupported, PetArt, PETS, type ClipId, type Mood } from './Pets'
 
 const IDLE_TO_SLEEP_MS = 3 * 60 * 1000
 const SIZE_DESKTOP = 104
@@ -34,8 +34,22 @@ export default function Mascot() {
   const bubbleTimer = useRef<number>(0)
   const thinking = useRef(false)
   const clickTimer = useRef<number>(0)
+  const [clip, setClip] = useState<ClipId | null>(null)
+  const clipRef = useRef<ClipId | null>(null)
+  clipRef.current = clip
   const name = PETS.find((p) => p.id === prefs.pet)?.name ?? ''
   const isCat = prefs.pet !== 'monitorcito'
+  const hasClips = isCat && clipsSupported && !mobile
+  /** Reproduce un video del gato (si hay y no está pasando otro) */
+  const play = useCallback(
+    (c: ClipId) => {
+      if (!hasClips || clipRef.current || prefs.pet === 'monitorcito' || !CLIPS[prefs.pet].includes(c)) return false
+      clipRef.current = c
+      setClip(c)
+      return true
+    },
+    [hasClips, prefs.pet],
+  )
 
   const setMoodFor = useCallback((m: Mood, ms: number) => {
     clearTimeout(moodTimer.current)
@@ -47,10 +61,10 @@ export default function Mascot() {
     (s: MascotSay) => {
       clearTimeout(bubbleTimer.current)
       setBubble(s)
-      setMoodFor(s.mood ?? 'talk', Math.min(2600, (s.seconds ?? 8) * 1000))
+      if (!(s.mood === 'happy' && play('contento'))) setMoodFor(s.mood ?? 'talk', Math.min(2600, (s.seconds ?? 8) * 1000))
       bubbleTimer.current = window.setTimeout(() => setBubble(null), (s.seconds ?? 8) * 1000)
     },
-    [setMoodFor],
+    [setMoodFor, play],
   )
 
   // Tamaño de pantalla
@@ -65,7 +79,11 @@ export default function Mascot() {
     if (!prefs.visible || window.innerWidth < 640) return
     const h = new Date().getHours()
     const hello = h < 12 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches'
-    const t = window.setTimeout(() => say({ text: `${hello}, ${me.name} 👋 Tocame si necesitás algo.`, mood: 'happy', seconds: 6 }), 1200)
+    const t = window.setTimeout(() => {
+      const waving = play('saludo')
+      if (waving) clipRef.current = 'saludo' // para que el globo no dispare otro video encima
+      say({ text: `${hello}, ${me.name} 👋 Tocame si necesitás algo.`, mood: waving ? 'idle' : 'happy', seconds: 6 })
+    }, 1200)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefs.visible, prefs.pet])
@@ -109,6 +127,16 @@ export default function Mascot() {
     }
   }, [setMoodFor])
 
+  // De vez en cuando se lava (si está quieto y despierto)
+  useEffect(() => {
+    if (!hasClips || !prefs.visible) return
+    const timer = window.setInterval(() => {
+      const awake = Date.now() - lastActivity.current < IDLE_TO_SLEEP_MS
+      if (awake && !document.hidden && !thinking.current && Math.random() < 0.5) play('lavarse')
+    }, 110_000)
+    return () => clearInterval(timer)
+  }, [hasClips, prefs.visible, play])
+
   // Paseos de vez en cuando
   useEffect(() => {
     if (!prefs.walk || mobile || !prefs.visible) {
@@ -122,7 +150,7 @@ export default function Mascot() {
     }
     const walk = () => {
       const asleep = Date.now() - lastActivity.current > IDLE_TO_SLEEP_MS
-      if (asleep || document.hidden || thinking.current) return schedule()
+      if (asleep || document.hidden || thinking.current || clipRef.current) return schedule()
       const cur = xRef.current
       const max = Math.max(0, Math.min(window.innerWidth - 420, 720))
       let target = Math.round(Math.random() * max)
@@ -153,6 +181,7 @@ export default function Mascot() {
     lastActivity.current = Date.now()
     setHearts((h) => [...h, Date.now()])
     setTimeout(() => setHearts((h) => h.slice(1)), 1500)
+    play('contento')
     say({ text: isCat ? pick(['Prrrrr… 💕', 'Mrrrau 😻', '*ronronea fuerte*', 'Más mimos, porfa']) : pick(['¡Bip bup! 💙', 'Gracias, me hacía falta un reinicio', '*zumbido feliz*']), mood: 'happy', seconds: 3 })
   }
 
@@ -208,13 +237,13 @@ export default function Mascot() {
             clearTimeout(clickTimer.current)
             pet()
           }}
-          className={`block h-full w-full cursor-pointer drop-shadow-[0_8px_14px_rgba(2,6,23,0.28)] pet-mood-${mood}`}
+          className={`block h-full w-full cursor-pointer drop-shadow-[0_8px_14px_rgba(2,6,23,0.28)] ${clip ? '' : `pet-mood-${mood}`}`}
           // Los gatos miran hacia la derecha en la ilustración: quieto mira hacia la app (izquierda)
           style={{ transform: (isCat ? !(mood === 'walk' && !facingLeft) : facingLeft) ? 'scaleX(-1)' : undefined }}
           title={`${name}: tocame para preguntar · doble clic para mimos`}
           aria-label={`Abrir el asistente (${name})`}
         >
-          <PetArt pet={prefs.pet} mood={mood} />
+          <PetArt pet={prefs.pet} mood={clip ? 'idle' : mood} clip={clip} onClipEnd={() => setClip(null)} />
         </button>
         <button
           onClick={() => setMascotPrefs({ visible: false })}
