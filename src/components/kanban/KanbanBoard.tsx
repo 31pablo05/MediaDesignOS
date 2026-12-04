@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react'
-import { daysFromToday } from '../../lib/dates'
+import { daysFromToday, relativeTime } from '../../lib/dates'
+import { taskDoneAt } from '../../lib/taskDone'
 import { STAGE_LABEL, STAGE_STYLE, STAGES } from '../../lib/labels'
 import type { Stage, Task } from '../../lib/types'
 import { useApp, type TaskDraft } from '../../state/store'
 import TaskCard from '../tasks/TaskCard'
-import { Avatar, Icon } from '../ui'
+import { Avatar, Button, Icon } from '../ui'
 
 type Quick = 'todas' | 'mias' | 'bloqueadas' | 'urgentes'
 
 export default function KanbanBoard({ tasks, newDefaults, showClient = true }: { tasks: Task[]; newDefaults?: TaskDraft; showClient?: boolean }) {
-  const { actions, newTask, userId, members } = useApp()
+  const { actions, newTask, userId, members, member, openTask, db } = useApp()
   const [quick, setQuick] = useState<Quick>('todas')
+  const [allDone, setAllDone] = useState(false)
   const [person, setPerson] = useState<string | null>(null)
   const [over, setOver] = useState<Stage | null>(null)
 
@@ -24,10 +26,59 @@ export default function KanbanBoard({ tasks, newDefaults, showClient = true }: {
     })
   }, [tasks, quick, person, userId])
 
+  const doneAt = (t: Task) => taskDoneAt(db.task_reviews, t)
   const byStage = (s: Stage) =>
-    visible
-      .filter((t) => t.stage === s)
-      .sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'))
+    s === 'aprobado'
+      ? visible.filter((t) => t.stage === s).sort((a, b) => doneAt(b).localeCompare(doneAt(a)))
+      : visible.filter((t) => t.stage === s).sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'))
+  // En Aprobado se muestran las de las últimas 2 semanas; el resto, a pedido
+  const recentLimit = new Date(Date.now() - 14 * 864e5).toISOString()
+
+  /** Botón del próximo paso según la etapa y quién mira: así no hace falta arrastrar. */
+  const nextStep = (t: Task) => {
+    const mineToDo = t.assignee_id === userId
+    const other = member(t.assignee_id)?.name
+    switch (t.stage) {
+      case 'pendiente':
+        if (t.assignee_id && !mineToDo) return <span className="text-xs text-slate-400">Le toca a {other}</span>
+        return (
+          <Button size="sm" variant="secondary" onClick={() => actions.moveTask(t, 'en_trabajo')}>
+            <Icon name="arrowRight" size={13} /> {t.assignee_id ? 'Empezar' : 'Tomar y empezar'}
+          </Button>
+        )
+      case 'en_trabajo':
+        if (!mineToDo) return <span className="text-xs text-sky-700">Trabajando: {other ?? '—'}</span>
+        return t.requires_review ? (
+          <Button size="sm" onClick={() => actions.sendToReview(t)}>
+            <Icon name="send" size={13} /> Enviar a revisión
+          </Button>
+        ) : (
+          <Button size="sm" variant="success" onClick={() => actions.complete(t)}>
+            <Icon name="check" size={13} /> Completar
+          </Button>
+        )
+      case 'revision':
+        if (t.reviewer_id !== userId) return <span className="text-xs text-amber-700">Esperando la revisión de {member(t.reviewer_id)?.name ?? '—'}</span>
+        return (
+          <>
+            <Button size="sm" onClick={() => openTask(t.id)}>
+              <Icon name="eye" size={13} /> Revisar
+            </Button>
+            <Button size="sm" variant="success" onClick={() => actions.approve(t)}>
+              <Icon name="check" size={13} /> Aprobar
+            </Button>
+          </>
+        )
+      case 'aprobado': {
+        const approver = t.requires_review ? member(t.reviewer_id)?.name : null
+        return (
+          <span className="flex items-center gap-1 text-xs text-emerald-700">
+            <Icon name="check" size={13} /> {approver ? `Aprobó ${approver}` : 'Completada'} · {relativeTime(doneAt(t))}
+          </span>
+        )
+      }
+    }
+  }
 
   const chips: { v: Quick; label: string }[] = [
     { v: 'todas', label: 'Todas' },
@@ -65,7 +116,9 @@ export default function KanbanBoard({ tasks, newDefaults, showClient = true }: {
 
       <div className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-4 sm:mx-0 sm:px-0 xl:grid xl:grid-cols-4 xl:overflow-visible">
         {STAGES.map((stage) => {
-          const items = byStage(stage)
+          const all = byStage(stage)
+          const items = stage === 'aprobado' && !allDone ? all.filter((t) => doneAt(t) >= recentLimit) : all
+          const hidden = all.length - items.length
           return (
             <section
               key={stage}
@@ -89,7 +142,7 @@ export default function KanbanBoard({ tasks, newDefaults, showClient = true }: {
                 <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
                   <span className={`h-2.5 w-2.5 rounded-full ${STAGE_STYLE[stage].dot}`} />
                   {stage === 'aprobado' ? 'Aprobado / Completado' : STAGE_LABEL[stage]}
-                  <span className="rounded-full bg-white px-2 text-xs font-medium text-slate-500">{items.length}</span>
+                  <span className="rounded-full bg-white px-2 text-xs font-medium text-slate-500">{all.length}</span>
                 </h3>
                 {stage === 'pendiente' && (
                   <button onClick={() => newTask(newDefaults)} className="rounded-lg p-1 text-slate-500 hover:bg-white hover:text-slate-800" title="Nueva tarea">
@@ -99,9 +152,14 @@ export default function KanbanBoard({ tasks, newDefaults, showClient = true }: {
               </header>
               <div className="flex min-h-24 flex-1 flex-col gap-2.5">
                 {items.map((t) => (
-                  <TaskCard key={t.id} task={t} draggable showClient={showClient} />
+                  <TaskCard key={t.id} task={t} draggable={stage !== 'aprobado'} showClient={showClient} footer={nextStep(t)} />
                 ))}
-                {items.length === 0 && <p className="rounded-xl border border-dashed border-slate-300/80 px-3 py-6 text-center text-xs text-slate-400">Arrastrá tareas acá</p>}
+                {items.length === 0 && <p className="rounded-xl border border-dashed border-slate-300/80 px-3 py-6 text-center text-xs text-slate-400">{stage === 'aprobado' && hidden ? 'Nada en las últimas 2 semanas' : 'Nada por ahora'}</p>}
+                {stage === 'aprobado' && (hidden > 0 || allDone) && (
+                  <button onClick={() => setAllDone((v) => !v)} className="rounded-lg py-1.5 text-xs font-medium text-emerald-700 hover:bg-white/60">
+                    {allDone ? 'Mostrar solo las últimas 2 semanas' : `Ver ${hidden} más antigua${hidden === 1 ? '' : 's'}`}
+                  </button>
+                )}
               </div>
             </section>
           )

@@ -18,7 +18,7 @@ const PAGES = [
   { label: 'Ir al Tablero del equipo', to: '/equipo', icon: 'users' },
   { label: 'Ir al Canal', to: '/canal', icon: 'message' },
   { label: 'Ir a Vista global', to: '/vista-global', icon: 'grid' },
-  { label: 'Ir a MediaDesign', to: '/mediadesign', icon: 'diamond' },
+  { label: 'Ir a Etapas', to: '/mediadesign', icon: 'columns' },
   { label: 'Ir a Ideas', to: '/ideas', icon: 'bulb' },
   { label: 'Ir a Calendario', to: '/calendario', icon: 'calendar' },
   { label: 'Ir a Clientes', to: '/clientes', icon: 'users' },

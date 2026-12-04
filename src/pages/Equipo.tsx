@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import TaskCard from '../components/tasks/TaskCard'
 import { Avatar, Button, Card, EmptyState, Icon, PageHeader, Select } from '../components/ui'
+import { relativeTime } from '../lib/dates'
 import type { Member, Task } from '../lib/types'
 import { useApp, WIP_LIMIT } from '../state/store'
 
@@ -19,16 +20,27 @@ export default function Equipo() {
   const [over, setOver] = useState<string | null>(null)
   const { actions } = useApp()
 
-  const open = useMemo(
+  const visible = useMemo(
     () =>
       db.tasks.filter(
         (t) =>
-          t.stage !== 'aprobado' &&
           (client === '' || (client === '__md' ? !t.client_id : t.client_id === client)) &&
           (!q || t.title.toLowerCase().includes(q.toLowerCase()) || clientName(t.client_id).toLowerCase().includes(q.toLowerCase())),
       ),
     [db.tasks, client, q, clientName],
   )
+  const open = visible.filter((t) => t.stage !== 'aprobado')
+  // Cuándo se terminó: la última aprobación, o la última modificación si se completó sin revisión
+  const doneAt = (t: Task) =>
+    db.task_reviews
+      .filter((r) => r.task_id === t.id && r.decision === 'aprobado')
+      .map((r) => r.created_at)
+      .sort()
+      .pop() ?? t.updated_at ?? t.created_at
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString()
+  const done = visible
+    .filter((t) => t.stage === 'aprobado' && doneAt(t) >= weekAgo)
+    .sort((a, b) => doneAt(b).localeCompare(doneAt(a)))
   const free = open.filter((t) => !t.assignee_id).sort(byUrgency)
   const people = [...members].sort((a, b) => (a.id === userId ? -1 : b.id === userId ? 1 : 0))
   const requestsForMe = db.tasks.filter((t) => t.assignee_id === userId && t.requested_by && t.stage !== 'aprobado')
@@ -51,7 +63,7 @@ export default function Equipo() {
       <PageHeader
         title="Tablero del equipo"
         icon="users"
-        subtitle={`Todo lo que cargaron los dos. Tomá lo que vas a hacer: máximo ${WIP_LIMIT} en trabajo por persona.`}
+        subtitle={`Quién está haciendo qué. Tomá lo que vas a hacer (máximo ${WIP_LIMIT} en trabajo por persona). Las etapas de cada cliente se ven en su ficha o en Vista global.`}
         actions={
           <Button onClick={() => newTask({ assignee_id: null })}>
             <Icon name="plus" size={16} /> Nueva tarea libre
@@ -113,7 +125,17 @@ export default function Equipo() {
         </section>
 
         {people.map((m) => (
-          <PersonColumn key={m.id} member={m} tasks={open.filter((t) => t.assignee_id === m.id)} over={over === m.id} setOver={setOver} onDrop={onDrop} />
+          <PersonColumn
+            key={m.id}
+            member={m}
+            tasks={open.filter((t) => t.assignee_id === m.id)}
+            toReview={open.filter((t) => t.stage === 'revision' && t.reviewer_id === m.id && t.assignee_id !== m.id)}
+            done={done.filter((t) => t.assignee_id === m.id)}
+            doneAt={doneAt}
+            over={over === m.id}
+            setOver={setOver}
+            onDrop={onDrop}
+          />
         ))}
       </div>
     </div>
@@ -166,21 +188,51 @@ export function WipMeter({ count, compact }: { count: number; compact?: boolean 
 function PersonColumn({
   member,
   tasks,
+  toReview,
+  done,
+  doneAt,
   over,
   setOver,
   onDrop,
 }: {
   member: Member
   tasks: Task[]
+  /** Tareas del otro que esta persona tiene que revisar */
+  toReview: Task[]
+  /** Terminadas en los últimos 7 días */
+  done: Task[]
+  doneAt: (t: Task) => string
   over: boolean
   setOver: (v: string | null) => void
   onDrop: (memberId: string | null, e: React.DragEvent) => void
 }) {
-  const { userId, online, actions, member: getMember } = useApp()
+  const { userId, online, actions, openTask, member: getMember } = useApp()
   const isMe = member.id === userId
   const working = tasks.filter((t) => t.stage === 'en_trabajo').sort(byUrgency)
   const pending = tasks.filter((t) => t.stage === 'pendiente').sort(byUrgency)
   const review = tasks.filter((t) => t.stage === 'revision')
+  const [showDone, setShowDone] = useState(false)
+
+  const reviewFooter = (t: Task) =>
+    isMe ? (
+      <>
+        <span className="flex-1 text-xs text-amber-700">Te la mandó {getMember(t.assignee_id)?.name}</span>
+        <Button size="sm" onClick={() => openTask(t.id)}>
+          <Icon name="eye" size={13} /> Revisar
+        </Button>
+      </>
+    ) : (
+      <span className="text-xs text-amber-700">Le toca revisarla a {member.name}</span>
+    )
+
+  const doneFooter = (t: Task) => {
+    const approver = t.reviewer_id && t.requires_review ? getMember(t.reviewer_id)?.name : null
+    return (
+      <span className="flex items-center gap-1.5 text-xs text-emerald-700">
+        <Icon name="check" size={13} /> {approver ? `Aprobada por ${approver}` : 'Completada'} · {relativeTime(doneAt(t))}
+      </span>
+    )
+  }
 
   const footer = (t: Task) => {
     if (isMe) {
@@ -200,6 +252,8 @@ function PersonColumn({
                 No
               </Button>
             </>
+          ) : t.stage === 'revision' ? (
+            <span className="text-xs text-amber-700">Esperando la revisión de {getMember(t.reviewer_id)?.name ?? '—'}</span>
           ) : (
             <>
               {t.stage === 'pendiente' && (
@@ -221,7 +275,7 @@ function PersonColumn({
         </>
       )
     }
-    if (t.stage === 'revision') return null
+    if (t.stage === 'revision') return <span className="text-xs text-amber-700">Esperando la revisión de {getMember(t.reviewer_id)?.name ?? '—'}</span>
     if (t.requested_by === userId)
       return (
         <>
@@ -260,7 +314,8 @@ function PersonColumn({
               {member.name} {isMe && <span className="text-xs font-normal text-slate-400">(vos)</span>}
             </p>
             <p className="text-xs text-slate-500">
-              {pending.length} pendiente(s) · {review.length} en revisión
+              {pending.length} pendiente{pending.length === 1 ? '' : 's'} · {review.length} en revisión
+              {toReview.length > 0 && <span className="font-semibold text-amber-700"> · {toReview.length} para revisar</span>}
             </p>
           </div>
         </div>
@@ -269,19 +324,40 @@ function PersonColumn({
         </div>
       </header>
 
-      <Group title="En trabajo" tasks={working} footer={footer} empty={isMe ? 'Tomá una tarea de "Para tomar".' : 'No está trabajando en nada ahora.'} />
-      <Group title="Pendientes" tasks={pending} footer={footer} />
-      <Group title="En revisión" tasks={review} footer={footer} />
+      {toReview.length > 0 && (
+        <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-2.5">
+          <Group title={isMe ? 'Te toca revisar' : 'Tiene que revisar'} dot="bg-amber-500" tasks={toReview} footer={reviewFooter} />
+        </div>
+      )}
+      <Group title="En trabajo" dot="bg-sky-500" tasks={working} footer={footer} empty={isMe ? 'Tomá una tarea de "Para tomar".' : 'No está trabajando en nada ahora.'} />
+      <Group title="En revisión" dot="bg-amber-500" tasks={review} footer={footer} />
+      <Group title="Pendientes" dot="bg-slate-400" tasks={pending} footer={footer} />
+
+      {done.length > 0 && (
+        <div className="mt-1 border-t border-slate-200 pt-2">
+          <button onClick={() => setShowDone((v) => !v)} className="flex w-full items-center gap-1.5 px-1 py-1 text-[11px] font-semibold uppercase tracking-wider text-emerald-700 hover:text-emerald-800">
+            <Icon name={showDone ? 'chevronDown' : 'chevronRight'} size={14} />
+            <span className="h-2 w-2 rounded-full bg-emerald-500" /> Terminadas esta semana <span className="text-emerald-600/70">{done.length}</span>
+          </button>
+          {showDone && (
+            <div className="mt-2 flex flex-col gap-2.5 opacity-80">
+              {done.map((t) => (
+                <TaskCard key={t.id} task={t} footer={doneFooter(t)} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   )
 }
 
-function Group({ title, tasks, footer, empty }: { title: string; tasks: Task[]; footer: (t: Task) => React.ReactNode; empty?: string }) {
+function Group({ title, dot, tasks, footer, empty }: { title: string; dot: string; tasks: Task[]; footer: (t: Task) => React.ReactNode; empty?: string }) {
   if (tasks.length === 0 && !empty) return null
   return (
     <div className="mb-3">
-      <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-        {title} <span className="text-slate-400">{tasks.length}</span>
+      <p className="mb-2 flex items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+        <span className={`h-2 w-2 rounded-full ${dot}`} /> {title} <span className="text-slate-400">{tasks.length}</span>
       </p>
       <div className="flex flex-col gap-2.5">
         {tasks.length === 0 && empty && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-4 text-center text-xs text-slate-400">{empty}</p>}

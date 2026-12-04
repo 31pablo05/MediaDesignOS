@@ -20,7 +20,7 @@ const NAV = [
   { to: '/equipo', label: 'Tablero del equipo', icon: 'users' },
   { to: '/canal', label: 'Canal', icon: 'message' },
   { to: '/vista-global', label: 'Vista global', icon: 'grid' },
-  { to: '/mediadesign', label: 'MediaDesign', icon: 'diamond' },
+  { to: '/mediadesign', label: 'Etapas', icon: 'columns' },
   { to: '/ideas', label: 'Ideas', icon: 'bulb' },
   { to: '/calendario', label: 'Calendario', icon: 'calendar' },
 ]
