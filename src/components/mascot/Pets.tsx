@@ -22,6 +22,9 @@ export const CLIPS: Record<'porter' | 'branca', ClipId[]> = {
   branca: ['saludo', 'contento', 'lavarse', 'estirarse', 'dormir'],
 }
 
+/** Gatos que tienen video "quieto" (respira, mira, mueve la cola) para cuando no pasa nada: se repite sin corte */
+const IDLE_LOOP: Record<'porter' | 'branca', boolean> = { porter: false, branca: true }
+
 type Box = { w: number; h: number; left: number; top: number }
 /**
  * Dónde va cada video respecto de la imagen quieta (en % de la imagen), para que el primer cuadro
@@ -49,14 +52,23 @@ export const clipsSupported = (() => {
 const place = (b: Box): CSSProperties => ({ width: `${b.w}%`, height: `${b.h}%`, left: `${b.left}%`, top: `${b.top}%` })
 
 function RasterCat({ id, clip, hold, onClipEnd }: { id: 'porter' | 'branca'; clip?: ClipId | null; hold?: boolean; onClipEnd?: () => void }) {
-  // qué video ya tiene su primer cuadro en pantalla (hasta entonces se ve la imagen quieta, que es ese mismo cuadro)
+  // shown: el video ya tiene su primer cuadro en pantalla · covered: ya terminó de aparecer encima de lo anterior
   const [shown, setShown] = useState<ClipId | null>(null)
+  const [covered, setCovered] = useState<ClipId | null>(null)
   const [leaving, setLeaving] = useState(false)
+  const [loopOn, setLoopOn] = useState(false)
   useEffect(() => {
     setShown(null)
+    setCovered(null)
     setLeaving(false)
   }, [clip])
-  const onScreen = !!clip && shown === clip
+  const onScreen = !!clip && shown === clip && !leaving
+  const clipCovers = !!clip && covered === clip && !leaving
+  // el "quieto" se apaga cuando un video lo tapó del todo y vuelve a arrancar desde el principio al terminar
+  const showLoop = clipsSupported && IDLE_LOOP[id] && !clipCovers
+  useEffect(() => {
+    if (!showLoop) setLoopOn(false)
+  }, [showLoop])
   return (
     <div className={`pet-raster pet-${id} relative h-full w-full`}>
       <img
@@ -64,8 +76,21 @@ function RasterCat({ id, clip, hold, onClipEnd }: { id: 'porter' | 'branca'; cli
         alt=""
         draggable={false}
         className="pointer-events-none absolute max-w-none select-none"
-        style={{ ...place(SQUARE[id]), visibility: onScreen && !leaving ? 'hidden' : 'visible' }}
+        style={{ ...place(SQUARE[id]), visibility: clipCovers || (showLoop && loopOn) ? 'hidden' : 'visible' }}
       />
+      {showLoop && (
+        <video
+          src={`/pets/clips/${id}-quieto.webm`}
+          autoPlay
+          muted
+          loop
+          playsInline
+          className="pointer-events-none absolute max-w-none"
+          style={{ ...place(SQUARE[id]), opacity: loopOn ? 1 : 0 }}
+          onPlaying={() => setLoopOn(true)}
+          onError={() => setLoopOn(false)}
+        />
+      )}
       {clip && (
         <video
           key={clip}
@@ -74,13 +99,16 @@ function RasterCat({ id, clip, hold, onClipEnd }: { id: 'porter' | 'branca'; cli
           muted
           playsInline
           className="pet-clip pointer-events-none absolute max-w-none"
-          style={{ ...place(clipBox(id, clip)), opacity: onScreen && !leaving ? 1 : 0, transition: leaving ? 'opacity 0.2s' : 'none' }}
-          onPlaying={() => setShown(clip)}
+          style={{ ...place(clipBox(id, clip)), opacity: onScreen ? 1 : 0, transition: `opacity ${leaving ? 0.2 : 0.15}s` }}
+          onPlaying={() => {
+            setShown(clip)
+            setTimeout(() => setCovered(clip), 160)
+          }}
           onEnded={() => {
             // "dormir" se queda en el último cuadro (acurrucado) hasta que vuelva la actividad
             if (hold) return
             setLeaving(true)
-            setTimeout(() => onClipEnd?.(), 200)
+            setTimeout(() => onClipEnd?.(), 220)
           }}
           onError={() => onClipEnd?.()}
         />
