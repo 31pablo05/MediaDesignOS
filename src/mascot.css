@@ -50,25 +50,13 @@
   .pet-tail, .pet-eyes, .pet-body, .pet-ear-left, .pet-tag, .pet-mouth-talk, .pet-mood-happy, .pet-mood-walk, .pet-mood-surprised, .pet-z, .pet-heart { animation: none !important; }
 }
 
-/* ---------- Gatos ilustrados ---------- */
-.pet-lid { border-radius: 50%; transform-origin: 50% 0; transform: scaleY(0); animation: pet-lid-blink 4.8s infinite; box-shadow: inset 0 -2px 0 rgba(20, 12, 10, 0.55); }
-@keyframes pet-lid-blink { 0%, 91%, 100% { transform: scaleY(0); } 94%, 96% { transform: scaleY(1); } }
-.pet-lid-closed { animation: none; transform: scaleY(1); }
-/* contento: ojitos cerrados "felices" con la línea hacia arriba */
-.pet-lid-happy { box-shadow: inset 0 3px 0 rgba(20, 12, 10, 0.6); border-radius: 50% 50% 45% 45% / 30% 30% 70% 70%; }
-
-.pet-raster-body { transform-origin: 50% 100%; animation: pet-breathe 3.4s ease-in-out infinite; }
-.pet-mood-think .pet-raster-body { animation: pet-ponder 1.6s ease-in-out infinite; }
+/* ---------- Gatos (videos) ---------- */
 @keyframes pet-ponder { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg) translateY(-1px); } }
-.pet-mood-talk .pet-raster-body { animation: pet-chatter 0.5s ease-in-out infinite; }
-@keyframes pet-chatter { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.03, 0.97); } }
-.pet-mood-sleep .pet-raster-body { animation: pet-sleepy 4.6s ease-in-out infinite; }
-@keyframes pet-sleepy { 0%, 100% { transform: rotate(0) scale(1, 1); } 50% { transform: rotate(-2deg) scale(1.01, 0.97); } }
-.pet-raster img { filter: drop-shadow(0 6px 8px rgba(2, 6, 23, 0.25)); }
-.dark .pet-porter img { filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.45)) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.5)); }
+/* Porter es negro: en modo oscuro lleva un borde suave de luz (en la imagen y en los videos por igual) */
+.dark .pet-porter { filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.45)); }
 
 .pet-avatar-think { animation: pet-ponder 1.6s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .pet-lid, .pet-raster-body, .pet-avatar-think { animation: none !important; }
+  .pet-avatar-think { animation: none !important; }
 }

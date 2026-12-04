@@ -15,8 +15,8 @@ const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)]
 
 /**
  * El compañero que vive abajo a la derecha, al estilo Clippy:
- * respira, mueve la cola, pasea, se duerme si no hay movimiento, avisa lo nuevo
- * y al tocarlo abre el asistente.
+ * los gatos saludan, se lavan, se duermen y se estiran con videos; avisa lo nuevo
+ * y al tocarlo abre el asistente. Monitorcito (dibujo) se anima por CSS y pasea.
  */
 export default function Mascot() {
   const prefs = useMascotPrefs()
@@ -41,7 +41,7 @@ export default function Mascot() {
   clipRef.current = clip
   const name = PETS.find((p) => p.id === prefs.pet)?.name ?? ''
   const isCat = prefs.pet !== 'monitorcito'
-  const hasClips = isCat && clipsSupported && !mobile
+  const hasClips = isCat && clipsSupported
   /** Reproduce un video del gato (si hay y no está pasando otro) */
   const play = useCallback(
     (c: ClipId) => {
@@ -148,7 +148,7 @@ export default function Mascot() {
 
   // Paseos de vez en cuando
   useEffect(() => {
-    if (!prefs.walk || mobile || !prefs.visible) {
+    if (!prefs.walk || mobile || !prefs.visible || isCat) {
       xRef.current = 0
       setX(0)
       return
@@ -178,7 +178,7 @@ export default function Mascot() {
     }
     schedule()
     return () => clearTimeout(timer)
-  }, [prefs.walk, prefs.visible, mobile])
+  }, [prefs.walk, prefs.visible, mobile, isCat])
 
   if (!prefs.visible) return null
   // En el celu, en el Canal, molestaría sobre la caja de escribir
@@ -246,13 +246,13 @@ export default function Mascot() {
             clearTimeout(clickTimer.current)
             pet()
           }}
-          className={`block h-full w-full cursor-pointer drop-shadow-[0_8px_14px_rgba(2,6,23,0.28)] ${clip ? '' : `pet-mood-${mood}`}`}
+          className={`block h-full w-full cursor-pointer drop-shadow-[0_8px_14px_rgba(2,6,23,0.28)] ${isCat ? '' : `pet-mood-${mood}`}`}
           // Los gatos miran hacia la derecha en la ilustración: quieto mira hacia la app (izquierda)
           style={{ transform: (isCat ? !(mood === 'walk' && !facingLeft) : facingLeft) ? 'scaleX(-1)' : undefined }}
           title={`${name}: tocame para preguntar · doble clic para mimos`}
           aria-label={`Abrir el asistente (${name})`}
         >
-          <PetArt pet={prefs.pet} mood={clip ? 'idle' : mood} clip={clip} hold={hold} onClipEnd={() => setClip(null)} />
+          <PetArt pet={prefs.pet} mood={mood} clip={clip} hold={hold} onClipEnd={() => setClip(null)} />
         </button>
         <button
           onClick={() => setMascotPrefs({ visible: false })}

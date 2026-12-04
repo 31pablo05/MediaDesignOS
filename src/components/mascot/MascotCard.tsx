@@ -4,7 +4,13 @@ import { PetArt, PETS } from './Pets'
 
 function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
-    <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={`relative h-6 w-11 shrink-0 rounded-full transition ${on ? 'bg-cyan-500' : 'bg-slate-300'}`}>
+    <button
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={() => onChange(!on)}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition ${on ? 'bg-cyan-500' : 'bg-slate-300'}`}
+    >
       <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? 'left-[22px]' : 'left-0.5'}`} />
     </button>
   )
@@ -29,7 +35,9 @@ export function MascotCard() {
                 onClick={() => setMascotPrefs({ pet: p.id, visible: true })}
                 className={`flex flex-col items-center rounded-2xl border p-4 text-center transition ${active ? 'border-cyan-400 bg-cyan-50 ring-2 ring-cyan-100' : 'border-slate-200 hover:bg-slate-50'}`}
               >
-                <span className={`theme-fixed mb-3 grid h-32 w-36 place-items-center rounded-2xl p-2 ${p.id === 'monitorcito' ? 'bg-[#0d1a2d]' : 'bg-gradient-to-b from-[#eef5fa] to-[#cfe2ee]'}`}>
+                <span
+                  className={`theme-fixed mb-3 grid h-32 w-36 place-items-center rounded-2xl p-2 ${p.id === 'monitorcito' ? 'bg-[#0d1a2d]' : 'bg-gradient-to-b from-[#eef5fa] to-[#cfe2ee]'}`}
+                >
                   <span className="block h-28 w-32">
                     <PetArt pet={p.id} mood={active ? 'happy' : 'idle'} />
                   </span>
@@ -49,13 +57,15 @@ export function MascotCard() {
           </div>
           <Toggle on={prefs.visible} onChange={(v) => setMascotPrefs({ visible: v })} label="Mostrar compañero" />
         </div>
-        <div className="flex items-center gap-4 px-5 py-3.5">
-          <div className="flex-1">
-            <p className="text-sm font-medium text-slate-800">Que pasee</p>
-            <p className="text-xs text-slate-500">De vez en cuando se da una vuelta por abajo de la pantalla (solo en la compu).</p>
+        {prefs.pet === 'monitorcito' && (
+          <div className="flex items-center gap-4 px-5 py-3.5">
+            <div className="flex-1">
+              <p className="text-sm font-medium text-slate-800">Que pasee</p>
+              <p className="text-xs text-slate-500">De vez en cuando se da una vuelta por abajo de la pantalla (solo en la compu).</p>
+            </div>
+            <Toggle on={prefs.walk} onChange={(v) => setMascotPrefs({ walk: v })} label="Que pasee" />
           </div>
-          <Toggle on={prefs.walk} onChange={(v) => setMascotPrefs({ walk: v })} label="Que pasee" />
-        </div>
+        )}
       </div>
     </Card>
   )
