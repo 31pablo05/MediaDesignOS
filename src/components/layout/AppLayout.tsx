@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import LiveAlerts from './LiveAlerts'
 import { InstallAppButton } from '../InstallApp'
+import { ThemeToggle } from '../ThemeSwitch'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { relativeTime } from '../../lib/dates'
 import { useApp } from '../../state/store'
@@ -61,7 +62,7 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
     <>
       {open && <div className="fixed inset-0 z-30 bg-slate-950/50 lg:hidden" onClick={onClose} />}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-[#0b1626] text-slate-300 transition-transform lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`theme-fixed fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-[#0b1626] text-slate-300 transition-transform lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}
       >
         <div className="flex items-center gap-2.5 px-5 pb-6 pt-6">
           <LogoMark size={34} />
@@ -179,6 +180,7 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
         </button>
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
           <CreateMenu />
+          <ThemeToggle />
           <Notifications />
           <UserMenu />
         </div>

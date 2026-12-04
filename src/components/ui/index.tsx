@@ -217,7 +217,7 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
           className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition ${value === it.value ? 'bg-[#0b1626] text-white shadow' : 'text-slate-600 hover:text-slate-900'}`}
         >
           {it.label}
-          {it.count != null && <span className={`ml-1.5 text-xs ${value === it.value ? 'text-cyan-300' : 'text-slate-400'}`}>{it.count}</span>}
+          {it.count != null && <span className={`ml-1.5 text-xs ${value === it.value ? 'theme-fixed text-cyan-300' : 'text-slate-400'}`}>{it.count}</span>}
         </button>
       ))}
     </div>

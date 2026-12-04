@@ -79,7 +79,7 @@ function MessageRow({ m }: { m: Message }) {
         <div className={`whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-left text-sm ${mine ? 'rounded-tr-sm bg-[#18375d] text-white' : 'rounded-tl-sm bg-slate-100 text-slate-800'}`}>
           {m.body}
           {task && (
-            <button onClick={() => openTask(task.id)} className={`mt-1.5 flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium ${mine ? 'bg-white/15 text-cyan-200 hover:bg-white/25' : 'bg-white text-[#18375d] hover:bg-cyan-50'}`}>
+            <button onClick={() => openTask(task.id)} className={`mt-1.5 flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium ${mine ? 'theme-fixed bg-white/15 text-cyan-200 hover:bg-white/25' : 'bg-white text-[#18375d] hover:bg-cyan-50'}`}>
               <Icon name="check" size={13} /> {task.title}
             </button>
           )}

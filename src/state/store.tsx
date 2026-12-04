@@ -677,7 +677,7 @@ function buildActions({ db, me, members, store, toast, workspaceId }: ActionDeps
 
 function Splash({ text, error }: { text: string; error?: boolean }) {
   return (
-    <div className="grid min-h-dvh place-items-center bg-[#0b1626] p-6 text-center">
+    <div className="theme-fixed grid min-h-dvh place-items-center bg-[#0b1626] p-6 text-center">
       <div>
         <div className="mx-auto mb-5 w-fit"><LogoMark size={44} /></div>
         <p className={error ? 'max-w-md text-rose-300' : 'text-slate-300'}>{text}</p>

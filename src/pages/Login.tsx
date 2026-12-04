@@ -23,7 +23,7 @@ export default function Login() {
   }
 
   return (
-    <div className="relative grid min-h-dvh place-items-center overflow-hidden bg-[#0b1626] px-4 py-10">
+    <div className="theme-fixed relative grid min-h-dvh place-items-center overflow-hidden bg-[#0b1626] px-4 py-10">
       <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-cyan-400/20 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-40 -right-24 h-[28rem] w-[28rem] rounded-full bg-fuchsia-500/20 blur-3xl" />
 

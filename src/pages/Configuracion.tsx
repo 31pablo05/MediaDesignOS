@@ -4,6 +4,7 @@ import { api } from '../data/api'
 import { useApp } from '../state/store'
 import { AlertsCard } from '../components/AlertsSetup'
 import { InstallAppCard } from '../components/InstallApp'
+import { ThemeCard } from '../components/ThemeSwitch'
 import { fileSize, mb, STORAGE_LIMIT_MB } from '../lib/media'
 import type { TaskFile } from '../lib/types'
 
@@ -43,6 +44,7 @@ export default function Configuracion() {
         </Card>
 
         <ProfilePhoto />
+        <ThemeCard />
         <InstallAppCard />
         <AlertsCard />
         <PiecesStorage />
@@ -356,7 +358,7 @@ function PhotoCropper({ src, onCancel, onSave }: { src: string; onCancel: () => 
         <div className="flex flex-col items-center gap-4">
           <p className="text-sm text-slate-500">Arrastrá la foto para moverla y usá la barra para acercar.</p>
           <div
-            className="relative cursor-grab touch-none select-none overflow-hidden rounded-xl bg-slate-900 active:cursor-grabbing"
+            className="theme-fixed relative cursor-grab touch-none select-none overflow-hidden rounded-xl bg-slate-900 active:cursor-grabbing"
             style={{ width: VIEW, height: VIEW }}
             onPointerDown={onDown}
             onPointerMove={onMove}

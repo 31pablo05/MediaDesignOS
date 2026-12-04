@@ -9,7 +9,7 @@ const TONES = [
   { solid: 'bg-rose-500 text-white', dot: 'bg-rose-500', soft: 'bg-rose-50 text-rose-700' },
   { solid: 'bg-[#0b1626] text-white', dot: 'bg-[#0b1626]', soft: 'bg-slate-100 text-slate-700' },
 ]
-export const MEDIADESIGN_TONE = { solid: 'bg-[#0b1626] text-cyan-300', dot: 'bg-cyan-300 ring-1 ring-[#0b1626]', soft: 'bg-slate-100 text-slate-700' }
+export const MEDIADESIGN_TONE = { solid: 'theme-fixed bg-[#0b1626] text-cyan-300', dot: 'bg-cyan-300 ring-1 ring-[#0b1626]', soft: 'bg-slate-100 text-slate-700' }
 
 export function clientTone(name: string | null | undefined) {
   if (!name) return MEDIADESIGN_TONE

@@ -276,7 +276,7 @@ function Lightbox({ files, start, onClose, onDelete }: { files: TaskFile[]; star
     .join(' · ')
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex flex-col bg-[#05080f]/[0.97] text-white" onMouseDown={(e) => e.stopPropagation()}>
+    <div className="theme-fixed fixed inset-0 z-[60] flex flex-col bg-[#05080f]/[0.97] text-white" onMouseDown={(e) => e.stopPropagation()}>
       <header className="flex items-center gap-2 px-3 py-2.5 sm:px-5">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">

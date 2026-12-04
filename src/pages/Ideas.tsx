@@ -109,7 +109,7 @@ function Board({ ideas, onConvert }: { ideas: Idea[]; onConvert: (i: Idea) => vo
 function Sticker({ idea, onConvert, lifted }: { idea: Idea; onConvert: () => void; lifted?: boolean }) {
   const { member, actions } = useApp()
   return (
-    <div className={`group rounded-lg p-4 shadow-[0_6px_16px_-6px_rgba(15,23,42,0.35)] transition-shadow ${lifted ? 'shadow-2xl' : ''}`} style={{ background: idea.color }}>
+    <div className={`theme-fixed group rounded-lg p-4 shadow-[0_6px_16px_-6px_rgba(15,23,42,0.35)] transition-shadow ${lifted ? 'shadow-2xl' : ''}`} style={{ background: idea.color }}>
       <p className="whitespace-pre-wrap text-[15px] font-semibold leading-snug text-slate-900">{idea.title}</p>
       {idea.content && <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{idea.content}</p>}
       <div className="mt-3 flex items-center justify-between">

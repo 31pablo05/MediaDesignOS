@@ -59,7 +59,7 @@ export default function Inicio() {
 
   return (
     <div className="space-y-5">
-      <section className="relative overflow-hidden rounded-3xl bg-[#0b1626] px-6 py-5 text-white sm:px-8">
+      <section className="theme-fixed relative overflow-hidden rounded-3xl bg-[#0b1626] px-6 py-5 text-white sm:px-8">
         <div className="pointer-events-none absolute -right-10 -top-24 h-64 w-64 rounded-full bg-cyan-400/20 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-28 right-52 h-56 w-56 rounded-full bg-fuchsia-500/20 blur-3xl" />
         <div className="relative flex items-center justify-between gap-6">
