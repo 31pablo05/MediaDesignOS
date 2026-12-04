@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import LiveAlerts from './LiveAlerts'
 import { InstallAppButton } from '../InstallApp'
 import { ThemeToggle } from '../ThemeSwitch'
+import { AssistantButton, AssistantHost } from '../assistant/Assistant'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { relativeTime } from '../../lib/dates'
 import { useApp } from '../../state/store'
@@ -52,6 +53,7 @@ export default function AppLayout() {
       <ClientFormHost />
       <Toasts />
       <LiveAlerts />
+      <AssistantHost />
     </div>
   )
 }
@@ -180,6 +182,7 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
         </button>
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
           <CreateMenu />
+          <AssistantButton />
           <ThemeToggle />
           <Notifications />
           <UserMenu />

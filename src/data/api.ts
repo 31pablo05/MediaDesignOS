@@ -33,7 +33,19 @@ export interface Api {
   /** Enlace temporal que fuerza la descarga con el nombre indicado. */
   pieceDownloadUrl(path: string, name: string): Promise<string>
   removePieces(paths: string[]): Promise<void>
+  /** Pregunta al asistente (función "asistente" en Supabase). Devuelve el texto de la respuesta. */
+  askAssistant(payload: AssistantRequest): Promise<string>
+  /** Resumen del día ya generado (si existe) */
+  loadBriefing(userId: string, day: string): Promise<string | null>
   resetDemo?(): void
+}
+
+export interface AssistantRequest {
+  mode: 'resumen' | 'chat'
+  workspace_id: string
+  context: string
+  day?: string
+  messages?: { role: 'user' | 'assistant'; content: string }[]
 }
 
 /** En modo demo las piezas viven solo en memoria (se pierden al recargar). */
@@ -192,6 +204,15 @@ const demoApi: Api = {
   },
   async pieceDownloadUrl(path) {
     return demoPieces.get(path) ?? ''
+  },
+  async askAssistant(payload) {
+    await new Promise((r) => setTimeout(r, 700))
+    if (payload.mode === 'resumen')
+      return '- **Reel Ecografía** (IMS) vence hoy y está en tu revisión: revisalo a primera hora.\n- **Ajustes web responsive** sigue bloqueada: destrabala o avisá al cliente.\n- Yamila espera tu revisión del **Formulario de contacto**.\n- Mañana publica **Historia Día del Corazón**: ya está programada.\n\n_(Modo demo: con Supabase y la clave de Claude, este resumen se arma con sus datos reales.)_'
+    return 'En modo demo no hay IA conectada. Cuando la conecten en Supabase, acá te respondo con los datos reales del estudio.'
+  },
+  async loadBriefing() {
+    return null
   },
   async removePieces(paths) {
     paths.forEach((p) => {
@@ -381,6 +402,29 @@ const supabaseApi: Api = {
     const { data, error } = await sb().storage.from('piezas').createSignedUrl(path, 600, { download: name })
     if (error) throw new Error(error.message)
     return data.signedUrl
+  },
+  async askAssistant(payload) {
+    const { data, error } = await sb().functions.invoke('asistente', { body: payload })
+    if (error) {
+      // Leer el mensaje que manda la función (tope diario, saldo, etc.)
+      const ctx = (error as { context?: Response }).context
+      let msg = ''
+      if (ctx && typeof ctx.json === 'function') {
+        try {
+          msg = (await ctx.json())?.error ?? ''
+        } catch {
+          /* ignore */
+        }
+      }
+      if (!msg && /not found|404|failed to send/i.test(error.message)) msg = 'El asistente todavía no está instalado en Supabase'
+      throw new Error(msg || error.message)
+    }
+    return (data as { text?: string })?.text ?? ''
+  },
+  async loadBriefing(userId, day) {
+    const { data, error } = await sb().from('ai_briefings').select('body').eq('user_id', userId).eq('day', day).maybeSingle()
+    if (error) return null
+    return (data as { body?: string } | null)?.body ?? null
   },
   async removePieces(paths) {
     if (paths.length === 0) return

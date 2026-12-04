@@ -5,6 +5,7 @@ import type { Area, LinkType, OutputStatus, Priority, Stage, Task, TaskType } fr
 import { useApp } from '../../state/store'
 import { Avatar, Badge, Button, Drawer, Icon, Input, Modal, Select, Textarea } from '../ui'
 import { PiecesPanel } from './Pieces'
+import { openAssistant } from '../assistant/Assistant'
 
 export default function TaskDrawer() {
   const { openTaskId, openTask, db } = useApp()
@@ -32,6 +33,16 @@ function TaskDetail({ task }: { task: Task }) {
             {task.current_version > 1 && <Badge className="bg-violet-100 text-violet-700">Versión {task.current_version}</Badge>}
           </div>
           <div className="flex items-center gap-1">
+            <button
+              onClick={() => {
+                openTask(null)
+                openAssistant(`Sobre la tarea "${task.title}" (${clientName(task.client_id) || 'MediaDesign'}, ${TYPE_LABEL[task.type]}): `)
+              }}
+              className="flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold text-cyan-700 hover:bg-cyan-50"
+              title="Pedirle ayuda al asistente con esta tarea: copy, pasos, mensaje al cliente…"
+            >
+              <Icon name="sparkles" size={16} /> <span className="hidden sm:inline">Asistente</span>
+            </button>
             <button
               onClick={() => {
                 if (confirm(`¿Eliminar "${task.title}"? No se puede deshacer.`)) {

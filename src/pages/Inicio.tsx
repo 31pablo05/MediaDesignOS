@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { BriefingCard } from '../components/assistant/Assistant'
 import { messagePreview } from '../lib/messages'
 import { TaskRow } from '../components/tasks/TaskCard'
 import { Avatar, Badge, BrandMonitor, Button, Card, CardHeader, EmptyState, Icon } from '../components/ui'
@@ -80,6 +81,8 @@ export default function Inicio() {
           <BrandMonitor className="hidden h-28 w-auto shrink-0 drop-shadow-[0_10px_25px_rgba(0,0,0,0.45)] md:block" />
         </div>
       </section>
+
+      <BriefingCard />
 
       {requests.length > 0 && (
         <Card className="border-fuchsia-200 bg-fuchsia-50/60 p-4">
