@@ -8,7 +8,7 @@ import { prepareFile } from '../lib/media'
 
 type Toast = { id: number; message: string; tone: 'ok' | 'error' }
 
-export interface TaskDraft extends Partial<Task> {}
+export type TaskDraft = Partial<Task>
 
 interface Ctx {
   mode: 'demo' | 'supabase'
@@ -154,6 +154,22 @@ function Workspace({ userId, children }: { userId: string; children: ReactNode }
         }, 200),
       )
     })
+    // Al volver a la app después de un rato (compu suspendida, celu bloqueado, sin internet),
+    // se recarga todo por si se perdió algún cambio en el medio
+    let hiddenAt = 0
+    let lastReload = Date.now()
+    const reloadAll = () => {
+      if (Date.now() - lastReload < 5000) return
+      lastReload = Date.now()
+      api.loadAll(workspaceId).then(setDb).catch(() => {})
+      api.loadWorkspace(userId).then((w) => setMembers(w.members)).catch(() => {})
+    }
+    const onVisibility = () => {
+      if (document.hidden) hiddenAt = Date.now()
+      else if (hiddenAt && Date.now() - hiddenAt > 60_000) reloadAll()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('online', reloadAll)
     const offPresence = api.presence(workspaceId, userId, setOnline)
     const offProfiles = api.onProfilesChange(() => {
       api.loadWorkspace(userId).then((w) => setMembers(w.members)).catch(() => {})
@@ -162,6 +178,8 @@ function Workspace({ userId, children }: { userId: string; children: ReactNode }
       off()
       offPresence()
       offProfiles()
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('online', reloadAll)
       timers.forEach(clearTimeout)
     }
   }, [workspaceId, userId])

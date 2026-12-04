@@ -308,15 +308,24 @@ const supabaseApi: Api = {
     return Object.fromEntries(entries) as unknown as DB
   },
   async loadTable(table, workspaceId) {
-    let q = sb().from(table).select('*').eq('workspace_id', workspaceId)
-    if (table === 'activity_log' || table === 'notifications') {
-      q = q.order('created_at', { ascending: false }).limit(300)
-    } else {
-      q = q.order('created_at', { ascending: true })
+    // Historial: solo lo más reciente (no hace falta traer años de avisos)
+    const recent: Partial<Record<string, number>> = { activity_log: 300, notifications: 300, messages: 600 }
+    const limit = recent[table]
+    if (limit) {
+      const { data, error } = await sb().from(table).select('*').eq('workspace_id', workspaceId).order('created_at', { ascending: false }).limit(limit)
+      if (error) throw error
+      return ((data ?? []) as { created_at: string }[]).reverse() as never
     }
-    const { data, error } = await q
-    if (error) throw error
-    return (data ?? []) as never
+    // El resto, completo: Supabase devuelve como máximo 1000 filas por pedido, así que se pide de a páginas
+    const PAGE = 1000
+    const rows: unknown[] = []
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await sb().from(table).select('*').eq('workspace_id', workspaceId).order('created_at', { ascending: true }).order('id').range(from, from + PAGE - 1)
+      if (error) throw error
+      rows.push(...(data ?? []))
+      if (!data || data.length < PAGE) break
+    }
+    return rows as never
   },
   async insert(table, row, workspaceId) {
     const { data, error } = await sb().from(table).insert({ ...row, workspace_id: workspaceId }).select().single()

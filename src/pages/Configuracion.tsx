@@ -6,6 +6,7 @@ import { AlertsCard } from '../components/AlertsSetup'
 import { InstallAppCard } from '../components/InstallApp'
 import { ThemeCard } from '../components/ThemeSwitch'
 import { MascotCard } from '../components/mascot/MascotCard'
+import { BackupCard } from '../components/BackupCard'
 import { fileSize, mb, STORAGE_LIMIT_MB } from '../lib/media'
 import type { TaskFile } from '../lib/types'
 
@@ -50,6 +51,7 @@ export default function Configuracion() {
         <InstallAppCard />
         <AlertsCard />
         <PiecesStorage />
+        <BackupCard />
         {mode === 'supabase' && <ChangePassword />}
 
         <Card>

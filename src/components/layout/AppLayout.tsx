@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import LiveAlerts from './LiveAlerts'
 import { InstallAppButton } from '../InstallApp'
 import { ThemeToggle } from '../ThemeSwitch'
 import { AssistantButton, AssistantHost } from '../assistant/Assistant'
 import Mascot from '../mascot/Mascot'
+import UpdateBanner from './UpdateBanner'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { relativeTime } from '../../lib/dates'
 import { useApp } from '../../state/store'
@@ -43,7 +44,16 @@ export default function AppLayout() {
       <div className="lg:pl-64">
         <Topbar onMenu={() => setMenuOpen(true)} />
         <main className="mx-auto max-w-[1500px] px-4 pb-16 pt-6 sm:px-6 lg:px-8">
-          <Outlet />
+          <Suspense
+            fallback={
+              <div className="space-y-4 pt-2">
+                <div className="h-9 w-56 animate-pulse rounded-lg bg-slate-200/70" />
+                <div className="h-40 animate-pulse rounded-2xl bg-slate-200/50" />
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
       </div>
       <TaskDrawer />
@@ -56,6 +66,7 @@ export default function AppLayout() {
       <LiveAlerts />
       <AssistantHost />
       <Mascot />
+      <UpdateBanner />
     </div>
   )
 }

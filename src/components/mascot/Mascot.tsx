@@ -8,7 +8,7 @@ import { PetArt, PETS, type Mood } from './Pets'
 
 const IDLE_TO_SLEEP_MS = 3 * 60 * 1000
 const SIZE_DESKTOP = 104
-const SIZE_MOBILE = 64
+const SIZE_MOBILE = 54
 
 const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)]
 
@@ -60,9 +60,9 @@ export default function Mascot() {
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
-  // Saludo al abrir la app
+  // Saludo al abrir la app (en el celu no, para no tapar la pantalla chica)
   useEffect(() => {
-    if (!prefs.visible) return
+    if (!prefs.visible || window.innerWidth < 640) return
     const h = new Date().getHours()
     const hello = h < 12 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches'
     const t = window.setTimeout(() => say({ text: `${hello}, ${me.name} 👋 Tocame si necesitás algo.`, mood: 'happy', seconds: 6 }), 1200)
@@ -162,7 +162,7 @@ export default function Mascot() {
       style={{ transform: `translateX(-${x}px)`, transition: mood === 'walk' ? `transform ${Math.max(0.6, distance / 110)}s linear` : 'transform 0.6s ease-out' }}
     >
       {bubble && (
-        <div className="pet-bubble pointer-events-auto relative mb-2 max-w-[260px] rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm leading-snug text-slate-800 shadow-xl">
+        <div className="pet-bubble pointer-events-auto relative mb-2 max-w-[210px] rounded-2xl sm:max-w-[260px] border border-slate-200 bg-white px-3.5 py-2.5 text-sm leading-snug text-slate-800 shadow-xl">
           <button
             onClick={() => {
               if (bubble.to) navigate(bubble.to)

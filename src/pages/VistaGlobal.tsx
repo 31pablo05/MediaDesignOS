@@ -24,6 +24,8 @@ export default function VistaGlobal() {
     q: '',
   })
   const [sort, setSort] = useState<SortKey>('due')
+  // En el celu los filtros quedan plegados para que se vean las tareas
+  const [showFilters, setShowFilters] = useState(false)
   const set = (k: keyof typeof f, v: string | boolean) => setF((s) => ({ ...s, [k]: v }))
 
   const rows = useMemo(() => {
@@ -67,7 +69,7 @@ export default function VistaGlobal() {
       <PageHeader title="Vista global" icon="grid" subtitle="Todo MediaDesign en un solo lugar: clientes, operación interna, ventas y administración." />
 
       <Card className="mb-4 p-4">
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
+        <div className={`grid gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8 ${showFilters ? '' : 'max-sm:[&>select]:hidden'}`}>
           <input value={f.q} onChange={(e) => set('q', e.target.value)} placeholder="Buscar por título…" className="rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-cyan-400 xl:col-span-2" />
           <Select value={f.client} onChange={(e) => set('client', e.target.value)}>
             <option value="">Todos los clientes</option>
@@ -119,6 +121,9 @@ export default function VistaGlobal() {
           </Select>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-slate-600">
+          <button onClick={() => setShowFilters((v) => !v)} className="flex items-center gap-1 font-medium text-[#18375d] sm:hidden">
+            <Icon name={showFilters ? 'chevronDown' : 'chevronRight'} size={14} /> {showFilters ? 'Menos filtros' : 'Más filtros'}
+          </button>
           <label className="flex items-center gap-2">
             <input type="checkbox" className="accent-rose-600" checked={f.blocked} onChange={(e) => set('blocked', e.target.checked)} /> Solo bloqueadas
           </label>

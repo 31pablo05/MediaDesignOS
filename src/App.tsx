@@ -1,19 +1,37 @@
+import { lazy, type ComponentType } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from './components/layout/AppLayout'
-import Calendario from './pages/Calendario'
-import Canal from './pages/Canal'
-import Equipo from './pages/Equipo'
-import ClienteDetalle from './pages/ClienteDetalle'
-import Clientes from './pages/Clientes'
-import Cobros from './pages/Cobros'
-import Configuracion from './pages/Configuracion'
-import Ideas from './pages/Ideas'
 import Inicio from './pages/Inicio'
-import MediaDesignBoard from './pages/MediaDesignBoard'
-import MiTrabajo from './pages/MiTrabajo'
-import Ventas from './pages/Ventas'
-import VistaGlobal from './pages/VistaGlobal'
 import { AppProvider } from './state/store'
+
+/**
+ * Cada pantalla se descarga recién cuando se abre: la app arranca más rápido.
+ * Si justo se publicó una versión nueva y el archivo viejo ya no existe, recarga una vez.
+ */
+function page<T extends ComponentType>(load: () => Promise<{ default: T }>) {
+  return lazy(() =>
+    load().catch((e) => {
+      if (!sessionStorage.getItem('mdos-chunk-reload')) {
+        sessionStorage.setItem('mdos-chunk-reload', '1')
+        window.location.reload()
+      }
+      throw e
+    }),
+  )
+}
+
+const MiTrabajo = page(() => import('./pages/MiTrabajo'))
+const Equipo = page(() => import('./pages/Equipo'))
+const Canal = page(() => import('./pages/Canal'))
+const VistaGlobal = page(() => import('./pages/VistaGlobal'))
+const MediaDesignBoard = page(() => import('./pages/MediaDesignBoard'))
+const Ideas = page(() => import('./pages/Ideas'))
+const Calendario = page(() => import('./pages/Calendario'))
+const Clientes = page(() => import('./pages/Clientes'))
+const ClienteDetalle = page(() => import('./pages/ClienteDetalle'))
+const Ventas = page(() => import('./pages/Ventas'))
+const Cobros = page(() => import('./pages/Cobros'))
+const Configuracion = page(() => import('./pages/Configuracion'))
 
 export default function App() {
   return (

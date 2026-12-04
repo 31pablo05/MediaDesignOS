@@ -112,7 +112,7 @@ En el menú lateral aparece **Instalar la app** mientras no esté instalada, y e
 | **Ctrl + K** | Buscar cualquier cosa o capturar una tarea rápida al Inbox |
 | **Piezas** (en cada tarea) | Se sube la placa, el carrusel o el reel (hasta 50 MB) y se revisa ahí mismo, por versión. En **Configuración** se ve el espacio usado y se libera lo publicado |
 | **Asistente ✨** | Resumen **Para hoy** en Inicio (qué preparar, qué revisar, qué está trabado) y chat con los datos del estudio: prioridades, copys, pasos, mensajes a clientes. También desde cada tarea |
-| **Configuración** | Foto de perfil con encuadre, **modo claro / oscuro / automático**, avisos (sonido y notificaciones), instalar la app, espacio de piezas, contraseña |
+| **Configuración** | **Copia de seguridad** (descarga todo en un archivo: conviene una vez por mes), foto de perfil con encuadre, **modo claro / oscuro / automático**, avisos (sonido y notificaciones), instalar la app, espacio de piezas, contraseña |
 
 **Al crear una tarea** queda **libre** por defecto: aparece en el Tablero del equipo para que la tome quien vaya a hacerla.
 
