@@ -37,21 +37,27 @@ const CATS: Record<'porter' | 'branca', { ratio: number; eyes: { x: number; y: n
  * Gato ilustrado (imagen) con párpados animados encima de los ojos:
  * parpadea solo, y al dormir los ojos quedan cerrados.
  */
-/** Videos de cada gato (fondo transparente). Los horizontales (estirarse, dormir) se suman después. */
-export type ClipId = 'saludo' | 'contento' | 'lavarse'
+/** Videos de cada gato (fondo transparente) */
+export type ClipId = 'saludo' | 'contento' | 'lavarse' | 'estirarse' | 'dormir'
 export const CLIPS: Record<'porter' | 'branca', ClipId[]> = {
-  porter: ['saludo', 'contento'], // el de lavarse salió con un cambio de cámara: falta rehacerlo
-  branca: ['saludo', 'contento', 'lavarse'],
+  porter: ['saludo', 'contento', 'estirarse', 'dormir'], // el de lavarse salió con un cambio de cámara: falta rehacerlo
+  branca: ['saludo', 'contento', 'lavarse', 'estirarse', 'dormir'],
 }
 
+type Box = { w: number; h: number; left: number; top: number }
 /**
- * Dónde va el video respecto de la imagen quieta, para que el primer cuadro calce justo encima
- * (medido sobre los videos: el gato ocupa el centro del cuadro y hay lugar alrededor para moverse).
+ * Dónde va cada video respecto de la imagen quieta (en % de la imagen), para que el primer cuadro
+ * calce justo encima. Medido sobre cada video: los cuadrados y los horizontales tienen distinto encuadre.
  */
-const CLIP_BOX: Record<'porter' | 'branca', { w: number; h: number; left: number; top: number }> = {
+const SQUARE: Record<'porter' | 'branca', Box> = {
   porter: { w: 147.36, h: 161.13, left: -23.99, top: -38.86 },
   branca: { w: 149.45, h: 161.79, left: -24.92, top: -38.91 },
 }
+const WIDE: Record<'porter' | 'branca', Box> = {
+  porter: { w: 282.69, h: 173.87, left: -91.62, top: -49.29 },
+  branca: { w: 284.42, h: 173.2, left: -92.62, top: -48.73 },
+}
+const clipBox = (cat: 'porter' | 'branca', clip: ClipId) => (clip === 'estirarse' || clip === 'dormir' ? WIDE[cat] : SQUARE[cat])
 
 /** Safari (iPhone y Mac) no muestra la transparencia de estos videos: ahí quedan las animaciones de siempre */
 export const clipsSupported = (() => {
@@ -62,13 +68,14 @@ export const clipsSupported = (() => {
   return !safari && !ios && document.createElement('video').canPlayType('video/webm; codecs="vp9"') !== ''
 })()
 
-function RasterCat({ id, mood, clip, onClipEnd }: { id: 'porter' | 'branca'; mood: Mood; clip?: ClipId | null; onClipEnd?: () => void }) {
+function RasterCat({ id, mood, clip, hold, onClipEnd }: { id: 'porter' | 'branca'; mood: Mood; clip?: ClipId | null; hold?: boolean; onClipEnd?: () => void }) {
   const cat = CATS[id]
   const closed = mood === 'sleep' || mood === 'happy'
   const [playing, setPlaying] = useState(false)
-  const box = CLIP_BOX[id]
+  const box = clip ? clipBox(id, clip) : SQUARE[id]
+  // cada video nuevo arranca oculto hasta que tiene su primer cuadro (así no parpadea)
   useEffect(() => {
-    if (!clip) setPlaying(false)
+    setPlaying(false)
   }, [clip])
   return (
     <div className={`pet-raster pet-${id} relative h-full w-full`}>
@@ -106,6 +113,8 @@ function RasterCat({ id, mood, clip, onClipEnd }: { id: 'porter' | 'branca'; moo
             style={{ width: `${box.w}%`, height: `${box.h}%`, left: `${box.left}%`, top: `${box.top}%`, opacity: playing ? 1 : 0 }}
             onPlaying={() => setPlaying(true)}
             onEnded={() => {
+              // "dormir" se queda en el último cuadro (acurrucado) hasta que vuelva la actividad
+              if (hold) return
               setPlaying(false)
               setTimeout(() => onClipEnd?.(), 300)
             }}
@@ -128,14 +137,14 @@ const MONITOR_FACE: Record<Mood, 'feliz' | 'guino' | 'sorpresa' | 'pensando' | '
 }
 
 /** Dibujo completo del compañero (para la mascota flotante y la elección en Configuración). */
-export function PetArt({ pet, mood = 'idle', clip, onClipEnd }: { pet: PetId; mood?: Mood; clip?: ClipId | null; onClipEnd?: () => void }) {
+export function PetArt({ pet, mood = 'idle', clip, hold, onClipEnd }: { pet: PetId; mood?: Mood; clip?: ClipId | null; hold?: boolean; onClipEnd?: () => void }) {
   if (pet === 'monitorcito')
     return (
       <div className="pet-body h-full w-full">
         <MonitorAvatar face={MONITOR_FACE[mood]} size="100%" className="h-full w-full" />
       </div>
     )
-  return <RasterCat id={pet} mood={mood} clip={clip} onClipEnd={onClipEnd} />
+  return <RasterCat id={pet} mood={mood} clip={clip} hold={hold} onClipEnd={onClipEnd} />
 }
 
 /** Carita chica para el chat del asistente */

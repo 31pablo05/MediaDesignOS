@@ -6,7 +6,8 @@ import { openAssistant } from '../assistant/Assistant'
 import { Icon } from '../ui'
 import { CLIPS, clipsSupported, PetArt, PETS, type ClipId, type Mood } from './Pets'
 
-const IDLE_TO_SLEEP_MS = 3 * 60 * 1000
+// (se puede acortar para probar con localStorage 'mdos-mascot-sleep-ms')
+const IDLE_TO_SLEEP_MS = Number(localStorage.getItem('mdos-mascot-sleep-ms')) || 3 * 60 * 1000
 const SIZE_DESKTOP = 104
 const SIZE_MOBILE = 54
 
@@ -35,6 +36,7 @@ export default function Mascot() {
   const thinking = useRef(false)
   const clickTimer = useRef<number>(0)
   const [clip, setClip] = useState<ClipId | null>(null)
+  const [hold, setHold] = useState(false) // "dormir" se queda acurrucado hasta que haya actividad
   const clipRef = useRef<ClipId | null>(null)
   clipRef.current = clip
   const name = PETS.find((p) => p.id === prefs.pet)?.name ?? ''
@@ -106,15 +108,22 @@ export default function Mascot() {
     }
   }, [say])
 
-  // Se duerme sin actividad y se despierta con un sobresalto
+  // Se duerme sin actividad (se acuesta y se acurruca) y al volver se despierta estirándose
   useEffect(() => {
     const wake = () => {
       const wasAsleep = Date.now() - lastActivity.current > IDLE_TO_SLEEP_MS
       lastActivity.current = Date.now()
-      if (wasAsleep) setMoodFor('surprised', 900)
+      if (!wasAsleep) return
+      if (clipRef.current === 'dormir') {
+        setHold(false)
+        clipRef.current = null
+        setMood('idle')
+        if (!play('estirarse')) setClip(null)
+      } else setMoodFor('surprised', 900)
     }
     const tick = window.setInterval(() => {
-      if (Date.now() - lastActivity.current > IDLE_TO_SLEEP_MS) {
+      if (Date.now() - lastActivity.current > IDLE_TO_SLEEP_MS && !clipRef.current && !thinking.current) {
+        if (play('dormir')) setHold(true)
         setMood((m) => (m === 'idle' ? 'sleep' : m))
       }
     }, 5000)
@@ -125,7 +134,7 @@ export default function Mascot() {
       window.removeEventListener('pointermove', wake)
       window.removeEventListener('keydown', wake)
     }
-  }, [setMoodFor])
+  }, [setMoodFor, play])
 
   // De vez en cuando se lava (si está quieto y despierto)
   useEffect(() => {
@@ -243,7 +252,7 @@ export default function Mascot() {
           title={`${name}: tocame para preguntar · doble clic para mimos`}
           aria-label={`Abrir el asistente (${name})`}
         >
-          <PetArt pet={prefs.pet} mood={clip ? 'idle' : mood} clip={clip} onClipEnd={() => setClip(null)} />
+          <PetArt pet={prefs.pet} mood={clip ? 'idle' : mood} clip={clip} hold={hold} onClipEnd={() => setClip(null)} />
         </button>
         <button
           onClick={() => setMascotPrefs({ visible: false })}
