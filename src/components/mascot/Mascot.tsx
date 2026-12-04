@@ -1,0 +1,230 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { setMascotPrefs, useMascotPrefs, type MascotSay } from '../../lib/mascot'
+import { useApp } from '../../state/store'
+import { openAssistant } from '../assistant/Assistant'
+import { Icon } from '../ui'
+import { PetArt, PETS, type Mood } from './Pets'
+
+const IDLE_TO_SLEEP_MS = 3 * 60 * 1000
+const SIZE_DESKTOP = 104
+const SIZE_MOBILE = 64
+
+const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)]
+
+/**
+ * El compañero que vive abajo a la derecha, al estilo Clippy:
+ * respira, mueve la cola, pasea, se duerme si no hay movimiento, avisa lo nuevo
+ * y al tocarlo abre el asistente.
+ */
+export default function Mascot() {
+  const prefs = useMascotPrefs()
+  const { me } = useApp()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [mood, setMood] = useState<Mood>('idle')
+  const [bubble, setBubble] = useState<MascotSay | null>(null)
+  const [x, setX] = useState(0) // corrimiento hacia la izquierda, en px
+  const xRef = useRef(0)
+  const [facingLeft, setFacingLeft] = useState(false)
+  const [hearts, setHearts] = useState<number[]>([])
+  const [mobile, setMobile] = useState(() => window.innerWidth < 640)
+  const lastActivity = useRef(Date.now())
+  const moodTimer = useRef<number>(0)
+  const bubbleTimer = useRef<number>(0)
+  const thinking = useRef(false)
+  const clickTimer = useRef<number>(0)
+  const name = PETS.find((p) => p.id === prefs.pet)?.name ?? ''
+  const isCat = prefs.pet !== 'monitorcito'
+
+  const setMoodFor = useCallback((m: Mood, ms: number) => {
+    clearTimeout(moodTimer.current)
+    setMood(m)
+    moodTimer.current = window.setTimeout(() => setMood(thinking.current ? 'think' : 'idle'), ms)
+  }, [])
+
+  const say = useCallback(
+    (s: MascotSay) => {
+      clearTimeout(bubbleTimer.current)
+      setBubble(s)
+      setMoodFor(s.mood ?? 'talk', Math.min(2600, (s.seconds ?? 8) * 1000))
+      bubbleTimer.current = window.setTimeout(() => setBubble(null), (s.seconds ?? 8) * 1000)
+    },
+    [setMoodFor],
+  )
+
+  // Tamaño de pantalla
+  useEffect(() => {
+    const onResize = () => setMobile(window.innerWidth < 640)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  // Saludo al abrir la app
+  useEffect(() => {
+    if (!prefs.visible) return
+    const h = new Date().getHours()
+    const hello = h < 12 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches'
+    const t = window.setTimeout(() => say({ text: `${hello}, ${me.name} 👋 Tocame si necesitás algo.`, mood: 'happy', seconds: 6 }), 1200)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefs.visible, prefs.pet])
+
+  // Mensajes desde el resto de la app (canal, avisos, resumen del día)
+  useEffect(() => {
+    const onSay = (e: Event) => {
+      lastActivity.current = Date.now()
+      say((e as CustomEvent<MascotSay>).detail)
+    }
+    const onThink = (e: Event) => {
+      thinking.current = (e as CustomEvent<boolean>).detail
+      setMood((m) => (thinking.current ? 'think' : m === 'think' ? 'idle' : m))
+    }
+    window.addEventListener('mdos-mascot-say', onSay)
+    window.addEventListener('mdos-mascot-think', onThink)
+    return () => {
+      window.removeEventListener('mdos-mascot-say', onSay)
+      window.removeEventListener('mdos-mascot-think', onThink)
+    }
+  }, [say])
+
+  // Se duerme sin actividad y se despierta con un sobresalto
+  useEffect(() => {
+    const wake = () => {
+      const wasAsleep = Date.now() - lastActivity.current > IDLE_TO_SLEEP_MS
+      lastActivity.current = Date.now()
+      if (wasAsleep) setMoodFor('surprised', 900)
+    }
+    const tick = window.setInterval(() => {
+      if (Date.now() - lastActivity.current > IDLE_TO_SLEEP_MS) {
+        setMood((m) => (m === 'idle' ? 'sleep' : m))
+      }
+    }, 5000)
+    window.addEventListener('pointermove', wake)
+    window.addEventListener('keydown', wake)
+    return () => {
+      clearInterval(tick)
+      window.removeEventListener('pointermove', wake)
+      window.removeEventListener('keydown', wake)
+    }
+  }, [setMoodFor])
+
+  // Paseos de vez en cuando
+  useEffect(() => {
+    if (!prefs.walk || mobile || !prefs.visible) {
+      xRef.current = 0
+      setX(0)
+      return
+    }
+    let timer = 0
+    const schedule = () => {
+      timer = window.setTimeout(walk, 35000 + Math.random() * 50000)
+    }
+    const walk = () => {
+      const asleep = Date.now() - lastActivity.current > IDLE_TO_SLEEP_MS
+      if (asleep || document.hidden || thinking.current) return schedule()
+      const cur = xRef.current
+      const max = Math.max(0, Math.min(window.innerWidth - 420, 720))
+      let target = Math.round(Math.random() * max)
+      if (Math.abs(target - cur) < 80) target = cur > max / 2 ? 0 : max
+      const distance = Math.abs(target - cur)
+      setFacingLeft(target > cur)
+      clearTimeout(moodTimer.current)
+      setMood('walk')
+      xRef.current = target
+      setX(target)
+      moodTimer.current = window.setTimeout(() => {
+        setMood('idle')
+        setFacingLeft(false)
+      }, (distance / 110) * 1000)
+      schedule()
+    }
+    schedule()
+    return () => clearTimeout(timer)
+  }, [prefs.walk, prefs.visible, mobile])
+
+  if (!prefs.visible) return null
+  // En el celu, en el Canal, molestaría sobre la caja de escribir
+  if (mobile && location.pathname === '/canal') return null
+
+  const size = mobile ? SIZE_MOBILE : SIZE_DESKTOP
+  const distance = Math.abs(x)
+  const pet = () => {
+    lastActivity.current = Date.now()
+    setHearts((h) => [...h, Date.now()])
+    setTimeout(() => setHearts((h) => h.slice(1)), 1500)
+    say({ text: isCat ? pick(['Prrrrr… 💕', 'Mrrrau 😻', '*ronronea fuerte*', 'Más mimos, porfa']) : pick(['¡Bip bup! 💙', 'Gracias, me hacía falta un reinicio', '*zumbido feliz*']), mood: 'happy', seconds: 3 })
+  }
+
+  return (
+    <div
+      className="pointer-events-none fixed bottom-3 right-3 z-30 flex flex-col items-end sm:bottom-5 sm:right-6"
+      style={{ transform: `translateX(-${x}px)`, transition: mood === 'walk' ? `transform ${Math.max(0.6, distance / 110)}s linear` : 'transform 0.6s ease-out' }}
+    >
+      {bubble && (
+        <div className="pet-bubble pointer-events-auto relative mb-2 max-w-[260px] rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm leading-snug text-slate-800 shadow-xl">
+          <button
+            onClick={() => {
+              if (bubble.to) navigate(bubble.to)
+              else openAssistant()
+              setBubble(null)
+            }}
+            className="text-left"
+          >
+            {bubble.text}
+          </button>
+          <button onClick={() => setBubble(null)} className="absolute -right-2 -top-2 grid h-5 w-5 place-items-center rounded-full bg-slate-200 text-slate-600 hover:bg-slate-300" aria-label="Cerrar globo">
+            <Icon name="x" size={11} />
+          </button>
+          <span className="absolute -bottom-1.5 right-8 h-3 w-3 rotate-45 border-b border-r border-slate-200 bg-white" />
+        </div>
+      )}
+
+      <div className="group pointer-events-auto relative" style={{ width: isCat ? size * 1.25 : size, height: isCat ? size * 1.15 : size * 1.03 }}>
+        {mood === 'sleep' && (
+          <div className="pointer-events-none absolute -top-2 left-1/2 text-sm font-bold text-cyan-500">
+            <span className="pet-z absolute">z</span>
+            <span className="pet-z absolute left-2 text-xs" style={{ animationDelay: '0.8s' }}>
+              z
+            </span>
+          </div>
+        )}
+        {hearts.map((h, i) => (
+          <span key={h} className="pet-heart pointer-events-none absolute -top-3 text-lg" style={{ left: `${30 + i * 12}%` }}>
+            {isCat ? '💕' : '💙'}
+          </span>
+        ))}
+        <button
+          onClick={() => {
+            // se espera un instante por si es doble clic (mimos)
+            clearTimeout(clickTimer.current)
+            clickTimer.current = window.setTimeout(() => {
+              lastActivity.current = Date.now()
+              setMoodFor('happy', 1100)
+              openAssistant()
+            }, 260)
+          }}
+          onDoubleClick={() => {
+            clearTimeout(clickTimer.current)
+            pet()
+          }}
+          className={`block h-full w-full cursor-pointer drop-shadow-[0_8px_14px_rgba(2,6,23,0.28)] pet-mood-${mood}`}
+          // Los gatos miran hacia la derecha en la ilustración: quieto mira hacia la app (izquierda)
+          style={{ transform: (isCat ? !(mood === 'walk' && !facingLeft) : facingLeft) ? 'scaleX(-1)' : undefined }}
+          title={`${name}: tocame para preguntar · doble clic para mimos`}
+          aria-label={`Abrir el asistente (${name})`}
+        >
+          <PetArt pet={prefs.pet} mood={mood} />
+        </button>
+        <button
+          onClick={() => setMascotPrefs({ visible: false })}
+          className="absolute -left-1 -top-1 hidden h-5 w-5 place-items-center rounded-full bg-slate-700/80 text-white group-hover:grid"
+          title={`Esconder a ${name} (se vuelve a mostrar desde Configuración)`}
+          aria-label="Esconder compañero"
+        >
+          <Icon name="x" size={11} />
+        </button>
+      </div>
+    </div>
+  )
+}

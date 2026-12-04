@@ -5,6 +5,7 @@ import { useApp } from '../state/store'
 import { AlertsCard } from '../components/AlertsSetup'
 import { InstallAppCard } from '../components/InstallApp'
 import { ThemeCard } from '../components/ThemeSwitch'
+import { MascotCard } from '../components/mascot/MascotCard'
 import { fileSize, mb, STORAGE_LIMIT_MB } from '../lib/media'
 import type { TaskFile } from '../lib/types'
 
@@ -44,6 +45,7 @@ export default function Configuracion() {
         </Card>
 
         <ProfilePhoto />
+        <MascotCard />
         <ThemeCard />
         <InstallAppCard />
         <AlertsCard />

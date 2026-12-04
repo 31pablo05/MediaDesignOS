@@ -156,3 +156,18 @@ export function Sticker({ id, size = 120 }: { id: string; size?: number | string
     </svg>
   )
 }
+
+/** Monitorcito sin cartel: avatar del asistente. */
+export function MonitorAvatar({ face = 'feliz', size = 40, className = '' }: { face?: Face; size?: number | string; className?: string }) {
+  return (
+    <svg viewBox="14 2 92 88" width={size} height={size} className={className} aria-hidden="true">
+      <path d="M50 14 l-8 -9 M70 14 l8 -9" stroke="#8fe9ff" strokeWidth="3" strokeLinecap="round" />
+      <rect x="20" y="13" width="80" height="64" rx="11" fill="#ece6d6" stroke={INK} strokeWidth="3" />
+      <rect x="28" y="20" width="64" height="47" rx="7" fill={INK} />
+      <rect x="31" y="23" width="18" height="4" rx="2" fill="#ffffff" opacity="0.12" />
+      <FaceArt face={face} />
+      <circle cx="88" cy="72" r="2" fill={INK} />
+      <rect x="50" y="77" width="20" height="7" fill="#d6ceb6" stroke={INK} strokeWidth="3" />
+    </svg>
+  )
+}

@@ -3,6 +3,7 @@ import LiveAlerts from './LiveAlerts'
 import { InstallAppButton } from '../InstallApp'
 import { ThemeToggle } from '../ThemeSwitch'
 import { AssistantButton, AssistantHost } from '../assistant/Assistant'
+import Mascot from '../mascot/Mascot'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { relativeTime } from '../../lib/dates'
 import { useApp } from '../../state/store'
@@ -54,6 +55,7 @@ export default function AppLayout() {
       <Toasts />
       <LiveAlerts />
       <AssistantHost />
+      <Mascot />
     </div>
   )
 }

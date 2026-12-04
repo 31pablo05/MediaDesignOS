@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { messagePreview } from '../../lib/messages'
+import { mascotSay } from '../../lib/mascot'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { getAlertPrefs, playTone, registerServiceWorker, showSystemNotification, unlockAudio } from '../../lib/alerts'
 import { useApp } from '../../state/store'
@@ -57,6 +58,11 @@ export default function LiveAlerts() {
     if (incoming.length === 0) return
     const prefs = getAlertPrefs()
     if (prefs.sound) playTone('chat')
+    {
+      const last = incoming[incoming.length - 1]
+      const who = member(last.author_id)?.name ?? 'Tu socio/a'
+      if (path.current !== '/canal') mascotSay({ text: `${who} te escribió: “${messagePreview(last).slice(0, 90)}”`, to: '/canal', mood: 'surprised', seconds: 9 })
+    }
     const watching = path.current === '/canal' && document.visibilityState === 'visible'
     if (prefs.system && !watching) {
       const last = incoming[incoming.length - 1]
@@ -80,6 +86,11 @@ export default function LiveAlerts() {
     if (unread.length === 0) return
     const prefs = getAlertPrefs()
     if (prefs.sound) playTone('alert')
+    {
+      const last = unread[unread.length - 1]
+      const url = last.entity_type === 'task' && last.entity_id ? `/?tarea=${last.entity_id}` : undefined
+      mascotSay({ text: last.message, to: url, mood: /aprob/i.test(last.message) ? 'happy' : 'surprised', seconds: 10 })
+    }
     if (prefs.system && document.visibilityState !== 'visible') {
       const last = unread[unread.length - 1]
       const url = last.entity_type === 'task' && last.entity_id ? `/?tarea=${last.entity_id}` : '/'
