@@ -24,7 +24,7 @@ export function MascotCard() {
       <CardHeader title="Tu compañero" icon="sparkles" />
       <div className="p-5">
         <p className="mb-4 text-sm text-slate-600">
-          Le pone cara al asistente: vive abajo a la derecha, te avisa lo nuevo y te cuenta lo importante del día. Tocalo para preguntarle algo; doble clic para hacerle mimos.
+          Le pone cara al asistente: vive abajo a la derecha (o donde lo arrastres), te avisa lo nuevo y te cuenta lo importante del día. Tocalo para preguntarle algo; doble clic para hacerle mimos.
         </p>
         <div className="grid gap-3 sm:grid-cols-3">
           {PETS.map((p) => {
@@ -56,6 +56,19 @@ export function MascotCard() {
             <p className="text-xs text-slate-500">Si lo escondés, el asistente sigue funcionando desde el botón ✨ de arriba.</p>
           </div>
           <Toggle on={prefs.visible} onChange={(v) => setMascotPrefs({ visible: v })} label="Mostrar compañero" />
+        </div>
+        <div className="flex items-center gap-4 px-5 py-3.5">
+          <div className="flex-1">
+            <p className="text-sm font-medium text-slate-800">Lugar en pantalla</p>
+            <p className="text-xs text-slate-500">
+              {prefs.pos ? 'Lo moviste a otro lugar. Podés volver a ponerlo en la esquina.' : 'Arrastralo con el mouse (o el dedo) a donde te quede más cómodo y se queda ahí.'}
+            </p>
+          </div>
+          {prefs.pos && (
+            <button onClick={() => setMascotPrefs({ pos: null })} className="shrink-0 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              Volver a la esquina
+            </button>
+          )}
         </div>
         {prefs.pet === 'monitorcito' && (
           <div className="flex items-center gap-4 px-5 py-3.5">
