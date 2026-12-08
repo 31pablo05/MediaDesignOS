@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import LiveAlerts from './LiveAlerts'
+import Reminders from './Reminders'
 import { InstallAppButton } from '../InstallApp'
 import { ThemeToggle } from '../ThemeSwitch'
 import { AssistantButton, AssistantHost } from '../assistant/Assistant'
@@ -64,6 +65,7 @@ export default function AppLayout() {
       <ClientFormHost />
       <Toasts />
       <LiveAlerts />
+      <Reminders />
       <AssistantHost />
       <Mascot />
       <UpdateBanner />

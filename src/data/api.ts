@@ -41,7 +41,7 @@ export interface Api {
 }
 
 export interface AssistantRequest {
-  mode: 'resumen' | 'chat'
+  mode: 'resumen' | 'chat' | 'canal'
   workspace_id: string
   context: string
   day?: string
@@ -207,6 +207,14 @@ const demoApi: Api = {
   },
   async askAssistant(payload) {
     await new Promise((r) => setTimeout(r, 700))
+    if (payload.mode === 'canal') {
+      const d = new Date(Date.now() + 2 * 864e5)
+      const fecha = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      return JSON.stringify([
+        { tipo: 'evento', titulo: 'Sesión de fotos en IMS', detalle: 'Fotos del equipo médico para la web (ejemplo del modo demo)', fecha, hora: '10:00', cliente: 'IMS', cita: 'el jueves a las 10 vamos a sacar las fotos a IMS' },
+        { tipo: 'idea', titulo: 'Serie de reels “detrás de escena”', detalle: 'Mostrar cómo se arma una pieza (ejemplo del modo demo)', fecha: null, hora: null, cliente: null, cita: 'estaría bueno mostrar cómo trabajamos' },
+      ])
+    }
     if (payload.mode === 'resumen')
       return '- **Reel Ecografía** (IMS) vence hoy y está en tu revisión: revisalo a primera hora.\n- **Ajustes web responsive** sigue bloqueada: destrabala o avisá al cliente.\n- Yamila espera tu revisión del **Formulario de contacto**.\n- Mañana publica **Historia Día del Corazón**: ya está programada.\n\n_(Modo demo: con Supabase y la clave de Claude, este resumen se arma con sus datos reales.)_'
     return 'En modo demo no hay IA conectada. Cuando la conecten en Supabase, acá te respondo con los datos reales del estudio.'

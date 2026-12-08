@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { BriefingCard } from '../components/assistant/Assistant'
+import { CoachCard, UpcomingCard } from '../components/assistant/Proactive'
 import { messagePreview } from '../lib/messages'
 import { TaskRow } from '../components/tasks/TaskCard'
 import { Avatar, Badge, BrandMonitor, Button, Card, CardHeader, EmptyState, Icon } from '../components/ui'
@@ -83,6 +84,10 @@ export default function Inicio() {
       </section>
 
       <BriefingCard />
+
+      <UpcomingCard />
+
+      <CoachCard />
 
       {requests.length > 0 && (
         <Card className="border-fuchsia-200 bg-fuchsia-50/60 p-4">
