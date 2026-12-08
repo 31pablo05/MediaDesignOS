@@ -17,6 +17,12 @@ const MAX_AUDIO_SECONDS = 180
 /** Cuánto hay que deslizar un mensaje (en el celu) para responderlo */
 const SWIPE_REPLY = 56
 
+/**
+ * Borrador de lo que se está escribiendo. Vive fuera de los componentes para no perderse
+ * al pasar entre la pantalla del Canal y la ventanita, o al achicarla.
+ */
+const draft: { body: string; taskId: string; reply: MessageReply | null } = { body: '', taskId: '', reply: null }
+
 /** Canal del equipo: mensajes, fotos, audios y stickers, con tarea vinculada y mensajes fijados. */
 export default function Canal() {
   const navigate = useNavigate()
@@ -63,7 +69,11 @@ export function ChatThread({ compact = false }: { compact?: boolean }) {
   const [viewer, setViewer] = useState<Message | null>(null)
   const [dropped, setDropped] = useState<File[] | null>(null)
   const [dragOver, setDragOver] = useState(false)
-  const [reply, setReply] = useState<MessageReply | null>(null)
+  const [reply, setReplyState] = useState<MessageReply | null>(draft.reply)
+  const setReply = (r: MessageReply | null) => {
+    draft.reply = r
+    setReplyState(r)
+  }
   const [flash, setFlash] = useState<string | null>(null)
 
   useEffect(() => {
@@ -189,6 +199,7 @@ function MessageRow({
   const replyTo = m.attachment?.reply_to
   const bodyRef = useRef<HTMLDivElement>(null)
   const quote = useRef('')
+  const hadSelection = useRef(false)
   const touch = useRef<{ x: number; y: number; dx: number; horizontal: boolean | null } | null>(null)
   const [dx, setDx] = useState(0)
   const bubble = `rounded-2xl text-left text-sm ${mine ? 'rounded-tr-sm bg-[#18375d] text-white' : 'rounded-tl-sm bg-slate-100 text-slate-800'}`
@@ -237,10 +248,15 @@ function MessageRow({
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
       onTouchCancel={onTouchEnd}
+      onMouseDown={(e) => {
+        // se anota si ya había texto elegido ANTES del clic (el doble clic elige una palabra por su cuenta)
+        if (e.detail <= 1) hadSelection.current = !!window.getSelection()?.toString().trim()
+      }}
       onDoubleClick={(e) => {
-        // doble clic en el mensaje = responder (salvo que se esté eligiendo texto)
+        // doble clic en el mensaje = responder (salvo que ya se estuviera eligiendo texto)
         if ((e.target as HTMLElement).closest('button, audio, video, a')) return
-        if (window.getSelection()?.toString().trim()) return
+        if (hadSelection.current) return
+        window.getSelection()?.removeAllRanges()
         onReply(m)
       }}
       style={dx ? { transform: `translateX(${dx}px)` } : { transition: 'transform 0.2s' }}
@@ -559,8 +575,16 @@ function Composer({
   compact: boolean
 }) {
   const { db, actions, clientName, toast, member, userId } = useApp()
-  const [body, setBody] = useState('')
-  const [taskId, setTaskId] = useState('')
+  const [body, setBodyState] = useState(draft.body)
+  const [taskId, setTaskIdState] = useState(draft.taskId)
+  const setBody = (v: string) => {
+    draft.body = v
+    setBodyState(v)
+  }
+  const setTaskId = (v: string) => {
+    draft.taskId = v
+    setTaskIdState(v)
+  }
   const [sending, setSending] = useState(false)
   const [panel, setPanel] = useState<'none' | 'stickers' | 'emojis'>('none')
   const [upload, setUpload] = useState<{ label: string; pct: number } | null>(null)
@@ -576,8 +600,9 @@ function Composer({
   }, [reply])
 
   /** Se toma la respuesta pendiente y se limpia, así no queda pegada al próximo mensaje. */
+  // se lee del borrador (no de este render) para que un audio grabado tome la respuesta vigente al terminar
   const takeReply = () => {
-    const r = reply
+    const r = draft.reply
     if (r) onCancelReply()
     return r
   }
