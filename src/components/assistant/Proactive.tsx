@@ -91,7 +91,6 @@ export function CoachCard() {
   const [scan, setScan] = useState<ScanCache | null>(() => readScan(userId))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const started = useRef(false)
 
   const lastMsg = useMemo(() => db.messages.reduce((acc, m) => (m.created_at > acc ? m.created_at : acc), ''), [db.messages])
 
@@ -137,16 +136,21 @@ export function CoachCard() {
     [db, members, lastMsg, userId, workspaceId, toast],
   )
 
+  // El temporizador usa siempre la versión más nueva (datos actualizados al momento de leer)
+  const runScanRef = useRef(runScan)
+  runScanRef.current = runScan
+  const lastMsgRef = useRef(lastMsg)
+  lastMsgRef.current = lastMsg
+
   // Una vez por día, y solo si hubo mensajes nuevos desde la última revisión
   useEffect(() => {
-    if (started.current) return
-    started.current = true
-    const cached = readScan(userId)
-    if (cached && (cached.day === today() || cached.lastMsg === lastMsg)) return
-    const id = window.setTimeout(() => runScan(false), 30000) // después del resumen del día y los recordatorios
+    const id = window.setTimeout(() => {
+      const cached = readScan(userId)
+      if (cached && (cached.day === today() || cached.lastMsg === lastMsgRef.current)) return
+      runScanRef.current(false)
+    }, 30000) // después del resumen del día y los recordatorios
     return () => clearTimeout(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [userId])
 
   const removeItem = (s: CanalSuggestion) => {
     if (!scan) return
