@@ -250,7 +250,8 @@ export default function Mascot() {
 
   return (
     <div
-      className={`pointer-events-none fixed z-30 flex ${nearTop ? 'flex-col-reverse' : 'flex-col'} ${nearLeft ? 'items-start' : 'items-end'} ${pos ? '' : 'bottom-3 right-3 sm:bottom-5 sm:right-6'}`}
+      // el gato queda fijo en su lugar; el globo va aparte (arriba o abajo, hacia un lado u otro) sin moverlo
+      className={`pointer-events-none fixed z-30 ${pos ? '' : 'bottom-3 right-3 sm:bottom-5 sm:right-6'}`}
       style={{
         ...(pos ? { right: pos.right, bottom: pos.bottom } : null),
         transform: `translateX(-${x}px)`,
@@ -258,7 +259,7 @@ export default function Mascot() {
       }}
     >
       {bubble && (
-        <div className={`pet-bubble pointer-events-auto relative ${nearTop ? 'mt-2' : 'mb-2'} max-w-[210px] rounded-2xl sm:max-w-[260px] border border-slate-200 bg-white px-3.5 py-2.5 text-sm leading-snug text-slate-800 shadow-xl`}>
+        <div className={`pet-bubble pointer-events-auto absolute ${nearTop ? 'top-full mt-2' : 'bottom-full mb-2'} ${nearLeft ? 'left-0' : 'right-0'} w-max max-w-[210px] rounded-2xl sm:max-w-[260px] border border-slate-200 bg-white px-3.5 py-2.5 text-sm leading-snug text-slate-800 shadow-xl`}>
           <button
             onClick={() => {
               if (bubble.to) navigate(bubble.to)

@@ -285,7 +285,8 @@ export function PetArt({ pet, mood = 'idle', clip, hold, onClipEnd }: { pet: Pet
         <MonitorAvatar face={MONITOR_FACE[mood]} size="100%" className="h-full w-full" />
       </div>
     )
-  return <RasterCat id={pet} clip={clip} hold={hold} onClipEnd={onClipEnd} />
+  // key: al cambiar de gato se arma de cero (si no, un video a medias del otro gato quedaba trabado)
+  return <RasterCat key={pet} id={pet} clip={clip} hold={hold} onClipEnd={onClipEnd} />
 }
 
 /** Carita chica para el chat del asistente */
