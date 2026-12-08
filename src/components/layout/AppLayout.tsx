@@ -4,6 +4,8 @@ import { InstallAppButton } from '../InstallApp'
 import { ThemeToggle } from '../ThemeSwitch'
 import { AssistantButton, AssistantHost } from '../assistant/Assistant'
 import Mascot from '../mascot/Mascot'
+import MiniChat from '../chat/MiniChat'
+import { setMiniChat } from '../../lib/miniChat'
 import UpdateBanner from './UpdateBanner'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { relativeTime } from '../../lib/dates'
@@ -65,6 +67,7 @@ export default function AppLayout() {
       <Toasts />
       <LiveAlerts />
       <AssistantHost />
+      <MiniChat />
       <Mascot />
       <UpdateBanner />
     </div>
@@ -150,6 +153,7 @@ function NavGroup({ title, items }: { title?: string; items: { to: string; label
 
 function NavItem({ to, label, icon }: { to: string; label: string; icon: string }) {
   const { db, userId, chatSeen } = useApp()
+  const location = useLocation()
   const badge =
     to === '/canal'
       ? db.messages.filter((m) => m.author_id !== userId && m.created_at > chatSeen).length
@@ -171,6 +175,29 @@ function NavItem({ to, label, icon }: { to: string; label: string; icon: string 
           <Icon name={icon} className={isActive ? 'text-cyan-300' : ''} />
           <span className="flex-1">{label}</span>
           {badge > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#ff00ff] px-1.5 text-[11px] font-bold text-white">{badge}</span>}
+          {to === '/canal' && location.pathname !== '/canal' && (
+            <span
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                // abre el Canal en la ventanita flotante sin salir de la pantalla actual
+                e.preventDefault()
+                e.stopPropagation()
+                setMiniChat({ open: true, collapsed: false })
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return
+                e.preventDefault()
+                e.stopPropagation()
+                setMiniChat({ open: true, collapsed: false })
+              }}
+              className="grid h-6 w-6 place-items-center rounded-md text-slate-400 hover:bg-white/10 hover:text-cyan-300"
+              title="Abrir el Canal en una ventanita flotante"
+              aria-label="Abrir el Canal en una ventanita"
+            >
+              <Icon name="minimize" size={14} />
+            </span>
+          )}
         </>
       )}
     </NavLink>
