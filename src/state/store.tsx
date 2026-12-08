@@ -707,6 +707,15 @@ function buildActions({ db, me, members, store, toast, workspaceId }: ActionDeps
       await store.update('payments', p.id, { status: 'paid', paid_at: iso })
       toast('Cobro registrado')
     },
+    /** Deshace "Marcar cobrado": vuelve el cobro a pendiente y limpia la fecha de cobro. */
+    async markPending(p: Payment) {
+      await store.update('payments', p.id, { status: 'pending', paid_at: null })
+      toast('Cobro vuelto a pendiente')
+    },
+    async updatePayment(id: string, patch: Partial<Payment>) {
+      await store.update('payments', id, patch)
+      toast('Cobro actualizado')
+    },
     deletePayment: (id: string) => store.remove('payments', id),
 
     // ---------- Ideas ----------
