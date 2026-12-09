@@ -94,8 +94,12 @@ export function CoachCard() {
 
   const lastMsg = useMemo(() => db.messages.reduce((acc, m) => (m.created_at > acc ? m.created_at : acc), ''), [db.messages])
 
+  // Una sola revisión del Canal a la vez: si la automática y el clic coinciden, no se pide dos veces a la IA
+  const scanning = useRef(false)
+
   const runScan = useCallback(
     async (manual: boolean) => {
+      if (scanning.current) return
       const { text, count } = buildCanalContext(
         db,
         members,
@@ -108,6 +112,7 @@ export function CoachCard() {
         if (manual) toast('No hubo mensajes en el Canal en los últimos días')
         return
       }
+      scanning.current = true
       setBusy(true)
       setError('')
       mascotThinking(true)
@@ -129,6 +134,7 @@ export function CoachCard() {
       } catch (e) {
         setError(errorText(e))
       } finally {
+        scanning.current = false
         setBusy(false)
         mascotThinking(false)
       }
@@ -145,6 +151,7 @@ export function CoachCard() {
   // Una vez por día, y solo si hubo mensajes nuevos desde la última revisión
   useEffect(() => {
     const id = window.setTimeout(() => {
+      if (scanning.current) return
       const cached = readScan(userId)
       if (cached && (cached.day === today() || cached.lastMsg === lastMsgRef.current)) return
       runScanRef.current(false)
