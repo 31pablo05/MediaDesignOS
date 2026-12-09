@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type TouchEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { useNavigate } from 'react-router-dom'
 import { AlertsBanner } from '../components/AlertsSetup'
 import { STICKERS, Sticker } from '../components/chat/Stickers'
 import { Avatar, Button, Card, EmptyState, Icon, PageHeader } from '../components/ui'
@@ -7,27 +8,89 @@ import { api } from '../data/api'
 import { localDay, relativeTime, shortDate, timeOf } from '../lib/dates'
 import { formatDuration, usePieceUrls } from '../lib/media'
 import { messagePreview } from '../lib/messages'
-import type { Message } from '../lib/types'
+import { setMiniChat } from '../lib/miniChat'
+import type { Message, MessageReply } from '../lib/types'
 import { errorText, useApp } from '../state/store'
 
 const EMOJIS = ['👍', '👌', '🙌', '👏', '🔥', '💯', '✅', '❌', '⚠️', '⏰', '📌', '📷', '🎬', '🎨', '💡', '🚀', '😂', '😅', '😍', '🥳', '😮', '🤔', '😴', '☕', '❤️', '💪', '🙏', '👀']
 const MAX_AUDIO_SECONDS = 180
+/** Cuánto hay que deslizar un mensaje (en el celu) para responderlo */
+const SWIPE_REPLY = 56
+
+/**
+ * Borrador de lo que se está escribiendo. Vive fuera de los componentes para no perderse
+ * al pasar entre la pantalla del Canal y la ventanita, o al achicarla.
+ */
+const draft: { body: string; taskId: string; reply: MessageReply | null } = { body: '', taskId: '', reply: null }
 
 /** Canal del equipo: mensajes, fotos, audios y stickers, con tarea vinculada y mensajes fijados. */
 export default function Canal() {
-  const { db, markChatSeen } = useApp()
+  const navigate = useNavigate()
+
+  /** Pasa el chat a la ventanita flotante y vuelve a la pantalla anterior. */
+  const minimize = () => {
+    setMiniChat({ open: true, collapsed: false })
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+    if (idx > 0) navigate(-1)
+    else navigate('/')
+  }
+
+  return (
+    <div className="flex h-[calc(100dvh-7rem)] flex-col sm:h-[calc(100dvh-8.5rem)]">
+      {/* en el celu se oculta la bajada para dejarle más lugar al chat */}
+      <div className="max-sm:[&_p]:hidden">
+        <PageHeader
+          title="Canal del equipo"
+          icon="message"
+          subtitle="Lo de trabajo, acá. Vinculá la tarea y fijá lo importante; WhatsApp queda para lo demás."
+          actions={
+            <Button variant="secondary" size="sm" onClick={minimize} title="Seguí trabajando con el chat en una ventanita flotante">
+              <Icon name="minimize" size={15} /> Minimizar
+            </Button>
+          }
+        />
+      </div>
+
+      <AlertsBanner />
+      <ChatThread />
+    </div>
+  )
+}
+
+/**
+ * La conversación completa (mensajes + caja para escribir).
+ * Se usa en la pantalla del Canal y, en versión compacta, en la ventanita flotante.
+ */
+export function ChatThread({ compact = false }: { compact?: boolean }) {
+  const { db, markChatSeen, toast } = useApp()
   const messages = useMemo(() => [...db.messages].sort((a, b) => a.created_at.localeCompare(b.created_at)), [db.messages])
   const pinned = messages.filter((m) => m.pinned)
-  const endRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const [viewer, setViewer] = useState<Message | null>(null)
   const [dropped, setDropped] = useState<File[] | null>(null)
   const [dragOver, setDragOver] = useState(false)
+  const [reply, setReplyState] = useState<MessageReply | null>(draft.reply)
+  const setReply = (r: MessageReply | null) => {
+    draft.reply = r
+    setReplyState(r)
+  }
+  const [flash, setFlash] = useState<string | null>(null)
 
   useEffect(() => {
     markChatSeen()
-    endRef.current?.scrollIntoView({ block: 'end' })
+    const el = scrollRef.current
+    if (el) el.scrollTop = el.scrollHeight
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages.length])
+
+  // Al abrirse la barrita de "Respondiendo a…" la lista se achica: si estabas abajo de todo, seguís viendo el final
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el || !reply) return
+    requestAnimationFrame(() => {
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight
+    })
+  }, [reply])
 
   const onDrop = (e: DragEvent) => {
     setDragOver(false)
@@ -37,32 +100,40 @@ export default function Canal() {
     setDropped(files)
   }
 
+  /** Lleva al mensaje original de una respuesta y lo resalta un momento. */
+  const jumpTo = (id: string) => {
+    const el = scrollRef.current?.querySelector<HTMLElement>(`[data-msg="${id}"]`)
+    if (!el) return toast('Ese mensaje ya no está en el chat', 'error')
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    setFlash(id)
+    setTimeout(() => setFlash((f) => (f === id ? null : f)), 1800)
+  }
+
+  const startReply = (m: Message, quote?: string) =>
+    setReply({ id: m.id, author_id: m.author_id, preview: (quote?.trim() || messagePreview(m) || '').slice(0, 240), kind: m.kind ?? 'text' })
+
   let lastDay = ''
   return (
-    <div className="flex h-[calc(100dvh-7rem)] flex-col sm:h-[calc(100dvh-8.5rem)]">
-      {/* en el celu se oculta la bajada para dejarle más lugar al chat */}
-      <div className="max-sm:[&_p]:hidden">
-        <PageHeader title="Canal del equipo" icon="message" subtitle="Lo de trabajo, acá. Vinculá la tarea y fijá lo importante; WhatsApp queda para lo demás." />
-      </div>
-
-      <AlertsBanner />
-
-      {pinned.length > 0 && (
+    <>
+      {!compact && pinned.length > 0 && (
         <Card className="mb-3 border-amber-200 bg-amber-50/70 px-4 py-3">
           <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-800">📌 Fijados</p>
           <ul className="max-h-16 space-y-1 overflow-y-auto sm:max-h-none">
             {pinned.map((m) => (
               <li key={m.id} className="text-sm text-amber-950 max-sm:line-clamp-1">
-                {messagePreview(m)}
+                <button onClick={() => jumpTo(m.id)} className="text-left hover:underline">
+                  {messagePreview(m)}
+                </button>
               </li>
             ))}
           </ul>
         </Card>
       )}
 
-      <Card className={`relative flex min-h-0 flex-1 flex-col overflow-hidden transition ${dragOver ? 'ring-4 ring-cyan-200' : ''}`}>
+      <Card className={`relative flex min-h-0 flex-1 flex-col overflow-hidden transition ${compact ? 'rounded-none border-0 shadow-none' : ''} ${dragOver ? 'ring-4 ring-cyan-200' : ''}`}>
         <div
-          className="flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-5"
+          ref={scrollRef}
+          className={`flex-1 overflow-y-auto overflow-x-hidden ${compact ? 'space-y-2.5 px-3 py-3' : 'space-y-3 px-4 py-4 sm:px-5'}`}
           onDragOver={(e) => {
             if (!e.dataTransfer.types.includes('Files')) return
             e.preventDefault()
@@ -83,28 +154,54 @@ export default function Canal() {
                     <span className="rounded-full bg-slate-100 px-3 py-1">{shortDate(header)}</span>
                   </p>
                 )}
-                <MessageRow m={m} onOpen={setViewer} />
+                <MessageRow m={m} compact={compact} flash={flash === m.id} onOpen={setViewer} onReply={startReply} onJump={jumpTo} />
               </div>
             )
           })}
-          <div ref={endRef} />
         </div>
-        <Composer dropped={dropped} onDroppedHandled={() => setDropped(null)} />
+        <Composer dropped={dropped} onDroppedHandled={() => setDropped(null)} reply={reply} onCancelReply={() => setReply(null)} compact={compact} />
         {dragOver && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center bg-cyan-50/80 text-sm font-semibold text-cyan-800">Soltá la foto para mandarla</div>
         )}
       </Card>
 
       {viewer && <MediaViewer m={viewer} onClose={() => setViewer(null)} />}
-    </div>
+    </>
   )
 }
 
-function MessageRow({ m, onOpen }: { m: Message; onOpen: (m: Message) => void }) {
+/** Texto seleccionado dentro de un elemento (para responder citando solo una parte). */
+function selectionInside(el: HTMLElement | null) {
+  const sel = window.getSelection()
+  if (!el || !sel || sel.isCollapsed || !sel.anchorNode || !el.contains(sel.anchorNode)) return ''
+  return sel.toString()
+}
+
+function MessageRow({
+  m,
+  compact,
+  flash,
+  onOpen,
+  onReply,
+  onJump,
+}: {
+  m: Message
+  compact: boolean
+  flash: boolean
+  onOpen: (m: Message) => void
+  onReply: (m: Message, quote?: string) => void
+  onJump: (id: string) => void
+}) {
   const { member, userId, actions, db, openTask } = useApp()
   const task = db.tasks.find((t) => t.id === m.task_id)
   const mine = m.author_id === userId
   const kind = m.kind ?? 'text'
+  const replyTo = m.attachment?.reply_to
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const quote = useRef('')
+  const hadSelection = useRef(false)
+  const touch = useRef<{ x: number; y: number; dx: number; horizontal: boolean | null } | null>(null)
+  const [dx, setDx] = useState(0)
   const bubble = `rounded-2xl text-left text-sm ${mine ? 'rounded-tr-sm bg-[#18375d] text-white' : 'rounded-tl-sm bg-slate-100 text-slate-800'}`
 
   const taskChip = task && (
@@ -116,49 +213,118 @@ function MessageRow({ m, onOpen }: { m: Message; onOpen: (m: Message) => void })
     </button>
   )
 
+  const quoteBlock = replyTo && <ReplyQuote r={replyTo} mine={mine} onJump={onJump} />
+
+  // Deslizar a la derecha (en el celu) para responder, como en WhatsApp
+  const onTouchStart = (e: TouchEvent) => {
+    const t = e.touches[0]
+    touch.current = { x: t.clientX, y: t.clientY, dx: 0, horizontal: null }
+  }
+  const onTouchMove = (e: TouchEvent) => {
+    const s = touch.current
+    if (!s) return
+    const t = e.touches[0]
+    const ddx = t.clientX - s.x
+    const ddy = t.clientY - s.y
+    if (s.horizontal === null && (Math.abs(ddx) > 8 || Math.abs(ddy) > 8)) s.horizontal = Math.abs(ddx) > Math.abs(ddy) && ddx > 0
+    if (!s.horizontal) return
+    s.dx = Math.max(0, Math.min(ddx, 80))
+    setDx(s.dx)
+  }
+  const onTouchEnd = () => {
+    if (touch.current && touch.current.dx >= SWIPE_REPLY) {
+      navigator.vibrate?.(15)
+      onReply(m)
+    }
+    touch.current = null
+    setDx(0)
+  }
+
   return (
-    <div className={`group flex gap-2.5 ${mine ? 'flex-row-reverse' : ''}`}>
-      <Avatar member={member(m.author_id)} size={30} />
-      <div className={`max-w-[85%] sm:max-w-[70%] ${mine ? 'items-end text-right' : ''} flex flex-col`}>
+    <div
+      data-msg={m.id}
+      className={`group relative flex gap-2.5 rounded-xl transition-colors duration-700 ${mine ? 'flex-row-reverse' : ''} ${flash ? 'bg-cyan-100/70' : ''}`}
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={onTouchEnd}
+      onTouchCancel={onTouchEnd}
+      onMouseDown={(e) => {
+        // se anota si ya había texto elegido ANTES del clic (el doble clic elige una palabra por su cuenta)
+        if (e.detail <= 1) hadSelection.current = !!window.getSelection()?.toString().trim()
+      }}
+      onDoubleClick={(e) => {
+        // doble clic en el mensaje = responder (salvo que ya se estuviera eligiendo texto)
+        if ((e.target as HTMLElement).closest('button, audio, video, a')) return
+        if (hadSelection.current) return
+        window.getSelection()?.removeAllRanges()
+        onReply(m)
+      }}
+      style={dx ? { transform: `translateX(${dx}px)` } : { transition: 'transform 0.2s' }}
+    >
+      {dx > 0 && (
+        <span className="absolute -left-9 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full bg-slate-200 text-slate-600" style={{ opacity: Math.min(1, dx / SWIPE_REPLY) }}>
+          <Icon name="reply" size={15} />
+        </span>
+      )}
+      <Avatar member={member(m.author_id)} size={compact ? 24 : 30} />
+      <div className={`${compact ? 'max-w-[88%]' : 'max-w-[85%] sm:max-w-[70%]'} ${mine ? 'items-end text-right' : ''} flex min-w-0 flex-col`}>
         <p className="mb-0.5 text-xs text-slate-400">
           <b className="text-slate-600">{member(m.author_id)?.name}</b> · {timeOf(m.created_at)}
           {m.pinned && ' · 📌'}
         </p>
 
-        {kind === 'sticker' && (
-          <div className="py-1">
-            <Sticker id={m.attachment?.sticker ?? ''} size={128} />
-            {task && <div className="max-w-[200px]">{taskChip}</div>}
-          </div>
-        )}
+        <div ref={bodyRef} className={`flex min-w-0 flex-col ${mine ? 'items-end' : ''}`}>
+          {kind === 'sticker' && (
+            <div className="py-1">
+              {quoteBlock && <div className={`max-w-[220px] rounded-xl p-1 ${mine ? 'theme-fixed bg-[#18375d]' : 'bg-slate-100'}`}>{quoteBlock}</div>}
+              <Sticker id={m.attachment?.sticker ?? ''} size={compact ? 96 : 128} />
+              {task && <div className="max-w-[200px]">{taskChip}</div>}
+            </div>
+          )}
 
-        {(kind === 'image' || kind === 'video') && (
-          <div className={`${bubble} p-1.5`}>
-            <MediaThumb m={m} onOpen={() => onOpen(m)} />
-            {(m.body || task) && (
-              <div className="whitespace-pre-wrap px-2 pb-1 pt-1.5">
-                {m.body}
-                {taskChip}
-              </div>
-            )}
-          </div>
-        )}
+          {(kind === 'image' || kind === 'video') && (
+            <div className={`${bubble} p-1.5`}>
+              {quoteBlock}
+              <MediaThumb m={m} onOpen={() => onOpen(m)} />
+              {(m.body || task) && (
+                <div className="whitespace-pre-wrap break-words px-2 pb-1 pt-1.5">
+                  {m.body}
+                  {taskChip}
+                </div>
+              )}
+            </div>
+          )}
 
-        {kind === 'audio' && (
-          <div className={`${bubble} px-3 py-2`}>
-            <VoicePlayer m={m} mine={mine} />
-            {taskChip}
-          </div>
-        )}
+          {kind === 'audio' && (
+            <div className={`${bubble} px-3 py-2`}>
+              {quoteBlock}
+              <VoicePlayer m={m} mine={mine} />
+              {taskChip}
+            </div>
+          )}
 
-        {kind === 'text' && (
-          <div className={`${bubble} whitespace-pre-wrap px-3.5 py-2`}>
-            {m.body}
-            {taskChip}
-          </div>
-        )}
+          {kind === 'text' && (
+            <div className={`${bubble} whitespace-pre-wrap break-words px-3.5 py-2`}>
+              {quoteBlock}
+              {m.body}
+              {taskChip}
+            </div>
+          )}
+        </div>
 
         <div className={`mt-0.5 flex gap-2 text-[11px] text-slate-400 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 ${mine ? 'justify-end' : ''}`}>
+          <button
+            // se lee la selección antes de que el clic la borre: si elegiste un pedazo del texto, se cita solo eso
+            onPointerDown={() => (quote.current = selectionInside(bodyRef.current))}
+            onClick={() => {
+              onReply(m, quote.current)
+              quote.current = ''
+            }}
+            className="flex items-center gap-0.5 font-medium hover:text-cyan-700"
+            title="Responder (también: doble clic en el mensaje, o deslizarlo en el celu). Si elegís un pedazo del texto, se cita solo eso."
+          >
+            <Icon name="reply" size={12} /> Responder
+          </button>
           <button onClick={() => actions.togglePin(m)} className="hover:text-amber-600">
             {m.pinned ? 'Desfijar' : 'Fijar'}
           </button>
@@ -167,10 +333,28 @@ function MessageRow({ m, onOpen }: { m: Message; onOpen: (m: Message) => void })
               Borrar
             </button>
           )}
-          <span>{relativeTime(m.created_at)}</span>
+          {!compact && <span>{relativeTime(m.created_at)}</span>}
         </div>
       </div>
     </div>
+  )
+}
+
+/** La cita del mensaje respondido, dentro de la burbuja. Al tocarla te lleva al original. */
+function ReplyQuote({ r, mine, onJump }: { r: MessageReply; mine: boolean; onJump: (id: string) => void }) {
+  const { member, userId } = useApp()
+  const who = r.author_id === userId ? 'Vos' : (member(r.author_id)?.name ?? 'Alguien')
+  return (
+    <button
+      onClick={() => onJump(r.id)}
+      className={`mb-1.5 block w-full min-w-[140px] rounded-lg border-l-4 px-2.5 py-1.5 text-left text-xs transition ${
+        mine ? 'theme-fixed border-cyan-300 bg-white/15 text-white/85 hover:bg-white/25' : 'border-[#18375d] bg-white text-slate-600 hover:bg-cyan-50'
+      }`}
+      title="Ir al mensaje original"
+    >
+      <b className={`block ${mine ? 'text-cyan-200' : 'text-[#18375d]'}`}>{who}</b>
+      <span className="line-clamp-3 whitespace-pre-wrap break-words">{r.preview}</span>
+    </button>
   )
 }
 
@@ -377,10 +561,30 @@ function useRecorder(onDone: (blob: Blob, mime: string, seconds: number) => void
 // Caja para escribir
 // ---------------------------------------------------------------------
 
-function Composer({ dropped, onDroppedHandled }: { dropped: File[] | null; onDroppedHandled: () => void }) {
-  const { db, actions, clientName, toast } = useApp()
-  const [body, setBody] = useState('')
-  const [taskId, setTaskId] = useState('')
+function Composer({
+  dropped,
+  onDroppedHandled,
+  reply,
+  onCancelReply,
+  compact,
+}: {
+  dropped: File[] | null
+  onDroppedHandled: () => void
+  reply: MessageReply | null
+  onCancelReply: () => void
+  compact: boolean
+}) {
+  const { db, actions, clientName, toast, member, userId } = useApp()
+  const [body, setBodyState] = useState(draft.body)
+  const [taskId, setTaskIdState] = useState(draft.taskId)
+  const setBody = (v: string) => {
+    draft.body = v
+    setBodyState(v)
+  }
+  const setTaskId = (v: string) => {
+    draft.taskId = v
+    setTaskIdState(v)
+  }
   const [sending, setSending] = useState(false)
   const [panel, setPanel] = useState<'none' | 'stickers' | 'emojis'>('none')
   const [upload, setUpload] = useState<{ label: string; pct: number } | null>(null)
@@ -388,11 +592,26 @@ function Composer({ dropped, onDroppedHandled }: { dropped: File[] | null; onDro
   const textRef = useRef<HTMLTextAreaElement>(null)
   const openTasks = db.tasks.filter((t) => t.stage !== 'aprobado').sort((a, b) => a.title.localeCompare(b.title))
   const linked = taskId || null
+  const [showLink, setShowLink] = useState(false)
+
+  // Al elegir "Responder" el cursor va directo a la caja para escribir
+  useEffect(() => {
+    if (reply) textRef.current?.focus()
+  }, [reply])
+
+  /** Se toma la respuesta pendiente y se limpia, así no queda pegada al próximo mensaje. */
+  // se lee del borrador (no de este render) para que un audio grabado tome la respuesta vigente al terminar
+  const takeReply = () => {
+    const r = draft.reply
+    if (r) onCancelReply()
+    return r
+  }
 
   const recorder = useRecorder(async (blob, mime, secs) => {
     setUpload({ label: 'Enviando audio', pct: 0 })
+    const r = takeReply()
     try {
-      await actions.sendAudio(blob, mime, secs, linked, (pct) => setUpload({ label: 'Enviando audio', pct }))
+      await actions.sendAudio(blob, mime, secs, linked, (pct) => setUpload({ label: 'Enviando audio', pct }), r)
       setTaskId('')
     } catch (e) {
       toast(`No se pudo enviar el audio: ${errorText(e)}`, 'error')
@@ -406,9 +625,12 @@ function Composer({ dropped, onDroppedHandled }: { dropped: File[] | null; onDro
     if (!text || sending) return
     setSending(true)
     try {
-      await actions.sendMessage(text, linked)
+      await actions.sendMessage(text, linked, reply)
       setBody('')
       setTaskId('')
+      onCancelReply()
+    } catch {
+      /* el aviso ya lo muestra el guardado */
     } finally {
       setSending(false)
     }
@@ -419,11 +641,12 @@ function Composer({ dropped, onDroppedHandled }: { dropped: File[] | null; onDro
     if (!list.length || upload) return
     const caption = body.trim()
     setBody('')
+    const r = takeReply()
     for (const [i, file] of list.entries()) {
       const label = `Enviando ${file.type.startsWith('video/') ? 'video' : 'foto'}${list.length > 1 ? ` ${i + 1} de ${list.length}` : ''}`
       setUpload({ label, pct: 0 })
       try {
-        await actions.sendMedia(file, i === 0 ? caption : '', linked, (pct) => setUpload({ label, pct }))
+        await actions.sendMedia(file, i === 0 ? caption : '', linked, (pct) => setUpload({ label, pct }), i === 0 ? r : null)
       } catch (e) {
         toast(`No se pudo enviar "${file.name}": ${errorText(e)}`, 'error')
       }
@@ -467,7 +690,21 @@ function Composer({ dropped, onDroppedHandled }: { dropped: File[] | null; onDro
   }
 
   return (
-    <div className="relative border-t border-slate-100 bg-slate-50/70 p-3">
+    <div className={`relative border-t border-slate-100 bg-slate-50/70 ${compact ? 'p-2' : 'p-3'}`}>
+      {reply && (
+        <div className="mb-2 flex items-stretch gap-2 rounded-xl border border-slate-200 bg-white p-1.5 pl-0 shadow-sm">
+          <span className="w-1 shrink-0 rounded-full bg-cyan-500" />
+          <div className="min-w-0 flex-1 py-0.5 text-xs">
+            <p className="flex items-center gap-1 font-semibold text-[#18375d]">
+              <Icon name="reply" size={12} /> Respondiendo a {reply.author_id === userId ? 'vos' : (member(reply.author_id)?.name ?? 'Alguien')}
+            </p>
+            <p className="line-clamp-2 whitespace-pre-wrap break-words text-slate-500">{reply.preview}</p>
+          </div>
+          <button onClick={onCancelReply} className="self-start rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Cancelar respuesta" title="Cancelar (Esc)">
+            <Icon name="x" size={15} />
+          </button>
+        </div>
+      )}
       {panel !== 'none' && (
         <div className="mb-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
           <div className="mb-2 flex items-center gap-1">
@@ -487,8 +724,9 @@ function Composer({ dropped, onDroppedHandled }: { dropped: File[] | null; onDro
                   key={s.id}
                   onClick={async () => {
                     setPanel('none')
+                    const r = takeReply()
                     try {
-                      await actions.sendSticker(s.id, linked)
+                      await actions.sendSticker(s.id, linked, r)
                       setTaskId('')
                     } catch (e) {
                       toast(`No se pudo enviar el sticker: ${errorText(e)}`, 'error')
@@ -577,12 +815,18 @@ function Composer({ dropped, onDroppedHandled }: { dropped: File[] | null; onDro
             onPaste={onPaste}
             onFocus={() => setPanel('none')}
             onKeyDown={(e) => {
+              if (e.key === 'Escape' && reply) {
+                e.preventDefault()
+                e.stopPropagation()
+                onCancelReply()
+                return
+              }
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
                 send()
               }
             }}
-            placeholder="Escribí un mensaje…"
+            placeholder={reply ? 'Escribí tu respuesta…' : 'Escribí un mensaje…'}
             className="max-h-32 min-h-10 min-w-0 flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-cyan-400"
           />
           {body.trim() || !canRecord() ? (
@@ -597,6 +841,11 @@ function Composer({ dropped, onDroppedHandled }: { dropped: File[] | null; onDro
         </div>
       )}
 
+      {compact && !showLink && !taskId ? (
+        <button onClick={() => setShowLink(true)} className="mt-1.5 flex items-center gap-1.5 px-1 text-[11px] text-slate-400 hover:text-slate-700">
+          <Icon name="link" size={12} /> Vincular a una tarea
+        </button>
+      ) : (
       <div className="mt-2 flex items-center gap-2">
         <Icon name="link" size={14} className="text-slate-400" />
         <select value={taskId} onChange={(e) => setTaskId(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 outline-none sm:max-w-sm">
@@ -608,6 +857,7 @@ function Composer({ dropped, onDroppedHandled }: { dropped: File[] | null; onDro
           ))}
         </select>
       </div>
+      )}
     </div>
   )
 }

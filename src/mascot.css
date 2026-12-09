@@ -60,3 +60,7 @@
 @media (prefers-reduced-motion: reduce) {
   .pet-avatar-think { animation: none !important; }
 }
+
+/* Safari: la imagen del gato respira para que nunca quede dura */
+.pet-still { transform-origin: 50% 85%; animation: pet-breathe 3.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .pet-still { animation: none !important; } }

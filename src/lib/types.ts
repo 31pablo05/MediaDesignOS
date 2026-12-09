@@ -173,6 +173,17 @@ export interface MessageAttachment {
   name?: string
   /** Para los stickers: cuál de la colección */
   sticker?: string
+  /** Respuesta a otro mensaje (como en WhatsApp) */
+  reply_to?: MessageReply | null
+}
+
+/** Cita del mensaje al que se responde. Se guarda una copia del texto por si el original se borra. */
+export interface MessageReply {
+  id: string
+  author_id: string | null
+  /** Texto corto del original (o la parte que se eligió) */
+  preview: string
+  kind?: MessageKind
 }
 
 export interface Message extends Base {

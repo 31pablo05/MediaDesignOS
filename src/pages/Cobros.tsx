@@ -66,6 +66,7 @@ function Total({ label, value, tone }: { label: string; value: number; tone: str
 
 export function PaymentsTable({ payments, hideClient }: { payments: Payment[]; hideClient?: boolean }) {
   const { actions, clientName, db } = useApp()
+  const [editing, setEditing] = useState<Payment | null>(null)
   const sorted = [...payments].sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'))
   if (sorted.length === 0)
     return (
@@ -74,6 +75,7 @@ export function PaymentsTable({ payments, hideClient }: { payments: Payment[]; h
       </Card>
     )
   return (
+    <>
     <Card className="divide-y divide-slate-100">
       {sorted.map((p) => {
         const st = paymentState(p)
@@ -95,11 +97,18 @@ export function PaymentsTable({ payments, hideClient }: { payments: Payment[]; h
             <p className="w-32 text-right font-semibold text-slate-900">{money(Number(p.amount))}</p>
             <Badge className={STATE_STYLE[st]}>{STATE_LABEL[st]}</Badge>
             <div className="flex w-full justify-end gap-1 sm:w-auto">
-              {st !== 'paid' && (
+              {st !== 'paid' ? (
                 <Button size="sm" variant="success" onClick={() => actions.markPaid(p)}>
                   Marcar cobrado
                 </Button>
+              ) : (
+                <Button size="sm" variant="secondary" onClick={() => confirm('¿Volver este cobro a pendiente?') && actions.markPending(p)} title="Deshacer el cobro">
+                  <Icon name="undo" size={14} /> Volver a pendiente
+                </Button>
               )}
+              <button onClick={() => setEditing(p)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="Editar">
+                <Icon name="edit" size={15} />
+              </button>
               <button
                 onClick={() => confirm('¿Eliminar este cobro?') && actions.deletePayment(p.id)}
                 className="rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-500"
@@ -112,19 +121,29 @@ export function PaymentsTable({ payments, hideClient }: { payments: Payment[]; h
         )
       })}
     </Card>
+    {editing && <PaymentForm payment={editing} onClose={() => setEditing(null)} />}
+    </>
   )
 }
 
-export function PaymentForm({ clientId, onClose }: { clientId?: string; onClose: () => void }) {
+export function PaymentForm({ clientId, payment, onClose }: { clientId?: string; payment?: Payment; onClose: () => void }) {
   const { db, actions } = useApp()
-  const [f, setF] = useState({ client_id: clientId ?? '', project_id: '', description: '', amount: '', due_date: '' })
+  const [f, setF] = useState({
+    client_id: payment?.client_id ?? clientId ?? '',
+    project_id: payment?.project_id ?? '',
+    description: payment?.description ?? '',
+    amount: payment ? String(payment.amount) : '',
+    due_date: payment?.due_date ?? '',
+    status: payment?.status ?? 'pending',
+    paid_at: payment?.paid_at ?? '',
+  })
   const projects = db.projects.filter((p) => p.client_id === f.client_id)
-  const valid = f.client_id && f.description.trim() && Number(f.amount) > 0
+  const valid = f.client_id && f.description.trim() && Number(f.amount) > 0 && (f.status !== 'paid' || f.paid_at)
   return (
     <Modal
       open
       onClose={onClose}
-      title="Nuevo cobro"
+      title={payment ? 'Editar cobro' : 'Nuevo cobro'}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -133,7 +152,13 @@ export function PaymentForm({ clientId, onClose }: { clientId?: string; onClose:
           <Button
             disabled={!valid}
             onClick={async () => {
-              await actions.createPayment({ client_id: f.client_id, project_id: f.project_id || null, description: f.description.trim(), amount: Number(f.amount), due_date: f.due_date || null, paid_at: null })
+              const base = { client_id: f.client_id, project_id: f.project_id || null, description: f.description.trim(), amount: Number(f.amount), due_date: f.due_date || null }
+              if (payment) {
+                const paid = f.status === 'paid'
+                await actions.updatePayment(payment.id, { ...base, status: paid ? 'paid' : 'pending', paid_at: paid ? f.paid_at : null })
+              } else {
+                await actions.createPayment({ ...base, paid_at: null })
+              }
               onClose()
             }}
           >
@@ -144,7 +169,7 @@ export function PaymentForm({ clientId, onClose }: { clientId?: string; onClose:
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Cliente *">
-          <Select value={f.client_id} onChange={(e) => setF({ ...f, client_id: e.target.value, project_id: '' })} disabled={!!clientId}>
+          <Select value={f.client_id} onChange={(e) => setF({ ...f, client_id: e.target.value, project_id: '' })} disabled={!!clientId && !payment}>
             <option value="">Elegí un cliente</option>
             {db.clients.map((c) => (
               <option key={c.id} value={c.id}>
@@ -174,6 +199,21 @@ export function PaymentForm({ clientId, onClose }: { clientId?: string; onClose:
         <Field label="Vence">
           <Input type="date" value={f.due_date} onChange={(e) => setF({ ...f, due_date: e.target.value })} />
         </Field>
+        {payment && (
+          <>
+            <Field label="Estado">
+              <Select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as Payment['status'], paid_at: e.target.value === 'paid' ? f.paid_at || today() : '' })}>
+                <option value="pending">Pendiente</option>
+                <option value="paid">Cobrado</option>
+              </Select>
+            </Field>
+            {f.status === 'paid' && (
+              <Field label="Fecha de cobro *">
+                <Input type="date" value={f.paid_at} onChange={(e) => setF({ ...f, paid_at: e.target.value })} />
+              </Field>
+            )}
+          </>
+        )}
       </div>
     </Modal>
   )

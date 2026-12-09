@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from '../data/api'
 import { STAGE_LABEL, stageLabel } from '../lib/labels'
-import { TABLES, type Message, type CalEvent, type Client, type DB, type Deal, type Idea, type Member, type OutputStatus, type Payment, type Project, type Stage, type TableName, type Tables, type Task, type TaskFile, type TaskLink } from '../lib/types'
+import { TABLES, type Message, type MessageReply, type CalEvent, type Client, type DB, type Deal, type Idea, type Member, type OutputStatus, type Payment, type Project, type Stage, type TableName, type Tables, type Task, type TaskFile, type TaskLink } from '../lib/types'
 import Login from '../pages/Login'
 import { LogoMark } from '../components/ui'
 import { prepareFile } from '../lib/media'
@@ -387,15 +387,16 @@ function buildActions({ db, me, members, store, toast, workspaceId }: ActionDeps
     },
 
     // ---------- Canal del equipo ----------
-    async sendMessage(body: string, taskId: string | null) {
-      // Solo texto: no manda las columnas nuevas, así funciona aunque falte el SQL v0.7
-      await store.insert('messages', { author_id: me.id, body, task_id: taskId, pinned: false })
+    async sendMessage(body: string, taskId: string | null, replyTo?: MessageReply | null) {
+      // Texto sin respuesta: no manda las columnas nuevas, así funciona aunque falte el SQL v0.7
+      if (!replyTo) return void (await store.insert('messages', { author_id: me.id, body, task_id: taskId, pinned: false }))
+      await store.insert('messages', { author_id: me.id, body, task_id: taskId, pinned: false, kind: 'text', attachment: { reply_to: replyTo } })
     },
-    async sendSticker(sticker: string, taskId: string | null) {
-      await store.insert('messages', { author_id: me.id, body: '', task_id: taskId, pinned: false, kind: 'sticker', attachment: { sticker } })
+    async sendSticker(sticker: string, taskId: string | null, replyTo?: MessageReply | null) {
+      await store.insert('messages', { author_id: me.id, body: '', task_id: taskId, pinned: false, kind: 'sticker', attachment: { sticker, reply_to: replyTo ?? null } })
     },
     /** Foto o video al Canal: se achica, se le hace miniatura y se sube a la carpeta privada. */
-    async sendMedia(file: File, caption: string, taskId: string | null, onProgress?: (pct: number) => void): Promise<void> {
+    async sendMedia(file: File, caption: string, taskId: string | null, onProgress?: (pct: number) => void, replyTo?: MessageReply | null): Promise<void> {
       const piece = await prepareFile(file)
       const id = crypto.randomUUID()
       const folder = `${workspaceId}/canal`
@@ -409,11 +410,11 @@ function buildActions({ db, me, members, store, toast, workspaceId }: ActionDeps
         task_id: taskId,
         pinned: false,
         kind: piece.kind,
-        attachment: { path, thumb_path: thumbPath, mime: piece.mime, size: piece.file.size, width: piece.width, height: piece.height, duration: piece.duration, name: piece.name },
+        attachment: { path, thumb_path: thumbPath, mime: piece.mime, size: piece.file.size, width: piece.width, height: piece.height, duration: piece.duration, name: piece.name, reply_to: replyTo ?? null },
       })
     },
     /** Nota de voz grabada desde la app. */
-    async sendAudio(blob: Blob, mime: string, duration: number, taskId: string | null, onProgress?: (pct: number) => void): Promise<void> {
+    async sendAudio(blob: Blob, mime: string, duration: number, taskId: string | null, onProgress?: (pct: number) => void, replyTo?: MessageReply | null): Promise<void> {
       const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'
       const path = `${workspaceId}/canal/${crypto.randomUUID()}.${ext}`
       await api.uploadPiece(path, blob, mime.split(';')[0], onProgress)
@@ -423,7 +424,7 @@ function buildActions({ db, me, members, store, toast, workspaceId }: ActionDeps
         task_id: taskId,
         pinned: false,
         kind: 'audio',
-        attachment: { path, mime: mime.split(';')[0], size: blob.size, duration },
+        attachment: { path, mime: mime.split(';')[0], size: blob.size, duration, reply_to: replyTo ?? null },
       })
     },
     togglePin: (m: Message) => store.update('messages', m.id, { pinned: !m.pinned }),
@@ -706,6 +707,15 @@ function buildActions({ db, me, members, store, toast, workspaceId }: ActionDeps
       const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
       await store.update('payments', p.id, { status: 'paid', paid_at: iso })
       toast('Cobro registrado')
+    },
+    /** Deshace "Marcar cobrado": vuelve el cobro a pendiente y limpia la fecha de cobro. */
+    async markPending(p: Payment) {
+      await store.update('payments', p.id, { status: 'pending', paid_at: null })
+      toast('Cobro vuelto a pendiente')
+    },
+    async updatePayment(id: string, patch: Partial<Payment>) {
+      await store.update('payments', id, patch)
+      toast('Cobro actualizado')
     },
     deletePayment: (id: string) => store.remove('payments', id),
 

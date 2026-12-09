@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { messagePreview } from '../../lib/messages'
 import { mascotSay } from '../../lib/mascot'
+import { chatOnScreen, useMiniChat } from '../../lib/miniChat'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { getAlertPrefs, playTone, registerServiceWorker, showSystemNotification, unlockAudio } from '../../lib/alerts'
 import { useApp } from '../../state/store'
@@ -15,6 +16,7 @@ export default function LiveAlerts() {
   const { db, userId, member, openTask, chatSeen } = useApp()
   const navigate = useNavigate()
   const location = useLocation()
+  useMiniChat() // para recalcular el contador al abrir o achicar la ventanita
   const path = useRef(location.pathname)
   path.current = location.pathname
   const seenMessages = useRef<Set<string> | null>(null)
@@ -61,9 +63,9 @@ export default function LiveAlerts() {
     {
       const last = incoming[incoming.length - 1]
       const who = member(last.author_id)?.name ?? 'Tu socio/a'
-      if (path.current !== '/canal') mascotSay({ text: `${who} te escribió: “${messagePreview(last).slice(0, 90)}”`, to: '/canal', mood: 'surprised', seconds: 9 })
+      if (!chatOnScreen(path.current)) mascotSay({ text: `${who} te escribió: “${messagePreview(last).slice(0, 90)}”`, to: '/canal', mood: 'surprised', seconds: 9 })
     }
-    const watching = path.current === '/canal' && document.visibilityState === 'visible'
+    const watching = chatOnScreen(path.current) && document.visibilityState === 'visible'
     if (prefs.system && !watching) {
       const last = incoming[incoming.length - 1]
       const name = member(last.author_id)?.name ?? 'Tu socio/a'
@@ -101,7 +103,7 @@ export default function LiveAlerts() {
   // Contador en la pestaña: "(3) MediaDesign OS"
   const unreadChat = db.messages.filter((m) => m.author_id !== userId && m.created_at > chatSeen).length
   const unreadNotifs = db.notifications.filter((n) => n.user_id === userId && !n.read_at).length
-  const total = (location.pathname === '/canal' ? 0 : unreadChat) + unreadNotifs
+  const total = (chatOnScreen(location.pathname) ? 0 : unreadChat) + unreadNotifs
   useEffect(() => {
     document.title = total > 0 ? `(${total}) ${APP_TITLE}` : APP_TITLE
   }, [total])

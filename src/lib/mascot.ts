@@ -6,6 +6,8 @@ export interface MascotPrefs {
   pet: PetId
   visible: boolean
   walk: boolean
+  /** Dónde lo dejaste arrastrándolo (px desde el borde derecho y de abajo). Sin esto, va en la esquina. */
+  pos?: { right: number; bottom: number } | null
 }
 
 const KEY = 'mdos-mascot'

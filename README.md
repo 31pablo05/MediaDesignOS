@@ -67,6 +67,8 @@ Con eso, todo lo que carguen se guarda en la base compartida y se ve en vivo en 
 
 **Asistente con IA.** Usa Claude Haiku a través de la función `supabase/functions/asistente/index.ts`, que se instala desde **Supabase → Edge Functions** (editor del panel, nombre `asistente`). La clave de Anthropic se guarda en **Edge Functions → Secrets** como `ANTHROPIC_API_KEY`: nunca va en la app ni en GitHub. Tope: 40 consultas por persona cada 24 horas.
 
+**Avisos y sugerencias del compañero.** La app avisa sola un día antes de lo que hay en el calendario, las entregas, las publicaciones y los cobros (globito del compañero, sonido y notificación del sistema, una vez por dispositivo), y en Inicio muestra **Se viene** y **Sugerencias**: tareas olvidadas, secciones sin usar y lo que se habló en el Canal y no se anotó. Esa última parte usa la IA una vez por día (solo si hubo mensajes nuevos), así que después de actualizar hay que volver a pegar `supabase/functions/asistente/index.ts` en la función `asistente` y desplegarla. No hace falta correr SQL nuevo.
+
 > El plan Free de Supabase pausa el proyecto si pasa 1 semana sin uso y no hace backups automáticos. Usándolo todos los días no se pausa. Cada tanto, exportá un backup desde el panel de Supabase.
 
 ---
@@ -101,7 +103,7 @@ En el menú lateral aparece **Instalar la app** mientras no esté instalada, y e
 | **Inicio** | Tus tareas abiertas, lo que espera tu revisión, libres para tomar y vencidas · **Equipo ahora** (qué está haciendo cada uno) · pedidos de ayuda · novedades desde tu última visita · agenda de 7 días con entregas · canal · seguimientos de ventas · cobros del mes |
 | **Mi trabajo** | Solo lo tuyo: hoy, todas las mías, próximos 7 días, en trabajo, esperando mi revisión, bloqueadas, vencidas y libres para tomar |
 | **Tablero del equipo** | Quién hace qué: columna **Para tomar** (tareas libres) y una columna por persona con **Te toca revisar**, En trabajo, En revisión, Pendientes y **Terminadas esta semana**. **Tomar** una libre, **Pedir para ayudar** una del otro (le llega aviso y acepta o rechaza), **Liberar** una tuya. Máximo **3 en trabajo** por persona |
-| **Canal** | Chat de trabajo en vivo: texto, emojis, **stickers** de Monitorcito, **fotos y videos** (también arrastrando o pegando con Ctrl+V), **notas de voz**, tarea vinculada y mensajes **fijados**. Suena y avisa con notificación del sistema |
+| **Canal** | Chat de trabajo en vivo: texto, emojis, **stickers** de Monitorcito, **fotos y videos** (también arrastrando o pegando con Ctrl+V), **notas de voz**, tarea vinculada y mensajes **fijados**. **Responder citando** un mensaje (botón Responder, doble clic, o deslizar en el celu; si elegís un pedazo del texto se cita solo eso) y tocar la cita te lleva al original. **Ventanita flotante** tipo Spotify: botón Minimizar (o el ícono al lado de Canal en el menú) para seguir el chat mientras trabajás en otra pantalla; se arrastra y se achica a una barrita. Suena y avisa con notificación del sistema |
 | **Vista global** | Tabla de todas las tareas con filtros por cliente, persona, área, tipo, etapa, prioridad, bloqueadas y vencidas |
 | **Etapas** | Pizarra de todas las tareas (clientes y estudio, o filtradas) por etapa. Cada tarjeta tiene el botón del próximo paso: Empezar → Enviar a revisión → Revisar / Aprobar |
 | **Clientes** | Ficha por cliente con pizarra, proyectos con % de avance, enlaces, notas, cobros y actividad |

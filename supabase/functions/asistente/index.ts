@@ -25,7 +25,16 @@ Usá listas cortas cuando ayuden. Nombrá las tareas tal como figuran.`
 
 const BRIEFING = `Armá el resumen del día para quien pregunta. Máximo 6 viñetas, cada una de una línea, empezando por lo más urgente.
 Incluí: qué conviene empezar o terminar hoy (y por qué: fecha de publicación o vencimiento), qué tiene para revisar, qué le está esperando al otro, y si hay algo bloqueado o un cobro vencido.
+Si en la agenda hay algo para MAÑANA (reunión, grabación, sesión de fotos, visita, entrega o publicación), sumá una viñeta que empiece con "Acordate que mañana…" con la hora y el cliente.
 Si el día viene tranquilo, decilo en una línea y sugerí qué adelantar. No repitas datos que no sirvan para decidir.`
+
+const CANAL = `Leé los mensajes del Canal (el chat interno entre los socios) y detectá compromisos, pendientes o ideas que se hablaron pero que NO están en la lista de "YA ANOTADO".
+Buscá cosas como: "hay que…", "acordate de…", "el jueves grabamos…", "le dije al cliente que…", "estaría bueno hacer…", fechas y horarios pactados con clientes.
+Ignorá charla casual, saludos y cosas que ya están anotadas aunque tengan otro nombre parecido. Si no hay nada nuevo, devolvé [].
+Respondé SOLO con un array JSON (sin texto antes ni después), máximo 5 elementos, con esta forma:
+[{"tipo":"tarea"|"evento"|"idea","titulo":"corto y claro","detalle":"una línea con el contexto","fecha":"YYYY-MM-DD o null","hora":"HH:mm o null","cliente":"nombre del cliente o null","cita":"la frase del chat de donde sale"}]
+"evento" = algo con día (y si puede, hora) para el calendario: reuniones, grabaciones, sesiones de fotos, visitas. "tarea" = algo que alguien tiene que hacer o entregar. "idea" = propuesta sin compromiso.
+Convertí fechas relativas ("mañana", "el jueves") a YYYY-MM-DD usando la fecha de cada mensaje.`
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
@@ -56,7 +65,7 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: 'Pedido inválido' }, 400)
   }
-  const mode = body.mode === 'resumen' ? 'resumen' : 'chat'
+  const mode = body.mode === 'resumen' || body.mode === 'canal' ? body.mode : 'chat'
   const workspaceId = body.workspace_id
   if (!workspaceId) return json({ error: 'Falta el workspace' }, 400)
 
@@ -74,12 +83,14 @@ Deno.serve(async (req) => {
   const messages =
     mode === 'resumen'
       ? [{ role: 'user', content: `DATOS DEL ESTUDIO\n${context}\n\n${BRIEFING}` }]
+      : mode === 'canal'
+      ? [{ role: 'user', content: `${context}\n\n${CANAL}` }]
       : [{ role: 'user', content: `DATOS DEL ESTUDIO (actualizados recién)\n${context}` }, { role: 'assistant', content: 'Listo, tengo los datos del estudio. ¿En qué te ayudo?' }, ...history]
 
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, max_tokens: mode === 'resumen' ? 600 : 1200, system: SYSTEM, messages }),
+    body: JSON.stringify({ model: MODEL, max_tokens: mode === 'chat' ? 1200 : 800, system: SYSTEM, messages }),
   })
   const data = await res.json()
   if (!res.ok) {
