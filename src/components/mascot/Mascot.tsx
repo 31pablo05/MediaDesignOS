@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { setMascotPrefs, useMascotPrefs, type MascotSay } from '../../lib/mascot'
+import { getMascotPrefs, setMascotPrefs, useMascotPrefs, type MascotSay } from '../../lib/mascot'
 import { useApp } from '../../state/store'
 import { openAssistant } from '../assistant/Assistant'
 import { Icon } from '../ui'
@@ -39,6 +39,11 @@ export default function Mascot() {
   const [hold, setHold] = useState(false) // "dormir" se queda acurrucado hasta que haya actividad
   const clipRef = useRef<ClipId | null>(null)
   clipRef.current = clip
+  // Arrastrar: posición mientras se mueve (después se guarda en las preferencias)
+  const [dragPos, setDragPos] = useState<{ right: number; bottom: number } | null>(null)
+  const drag = useRef<{ id: number; x: number; y: number; right: number; bottom: number; moved: boolean } | null>(null)
+  const justDragged = useRef(false)
+  const [viewport, setViewport] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }))
   const name = PETS.find((p) => p.id === prefs.pet)?.name ?? ''
   const isCat = prefs.pet !== 'monitorcito'
   const hasClips = isCat && clipsSupported
@@ -71,7 +76,10 @@ export default function Mascot() {
 
   // Tamaño de pantalla
   useEffect(() => {
-    const onResize = () => setMobile(window.innerWidth < 640)
+    const onResize = () => {
+      setMobile(window.innerWidth < 640)
+      setViewport({ w: window.innerWidth, h: window.innerHeight })
+    }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
@@ -161,7 +169,8 @@ export default function Mascot() {
       const asleep = Date.now() - lastActivity.current > IDLE_TO_SLEEP_MS
       if (asleep || document.hidden || thinking.current || clipRef.current) return schedule()
       const cur = xRef.current
-      const max = Math.max(0, Math.min(window.innerWidth - 420, 720))
+      const fromRight = getMascotPrefs().pos?.right ?? 24
+      const max = Math.max(0, Math.min(window.innerWidth - fromRight - 300, 720))
       let target = Math.round(Math.random() * max)
       if (Math.abs(target - cur) < 80) target = cur > max / 2 ? 0 : max
       const distance = Math.abs(target - cur)
@@ -186,6 +195,51 @@ export default function Mascot() {
 
   const size = mobile ? SIZE_MOBILE : SIZE_DESKTOP
   const distance = Math.abs(x)
+  const boxW = isCat ? size * 1.25 : size
+  const boxH = isCat ? size * 1.15 : size * 1.03
+  /** que no se salga de la pantalla (por si cambió el tamaño de la ventana) */
+  const clamp = (p: { right: number; bottom: number }) => ({
+    right: Math.round(Math.min(Math.max(4, p.right), Math.max(4, viewport.w - boxW - 4))),
+    bottom: Math.round(Math.min(Math.max(4, p.bottom), Math.max(4, viewport.h - boxH - 4))),
+  })
+  const pos = dragPos ?? (prefs.pos ? clamp(prefs.pos) : null)
+  // con el gato arriba el globo va abajo; con el gato a la izquierda el globo se abre hacia la derecha
+  const nearTop = !!pos && pos.bottom + boxH > viewport.h - 170
+  const nearLeft = !!pos && viewport.w - pos.right - boxW < 220
+
+  const onPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return
+    const r = e.currentTarget.getBoundingClientRect()
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, right: viewport.w - r.right, bottom: viewport.h - r.bottom, moved: false }
+  }
+  const onPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current
+    if (!d || d.id !== e.pointerId) return
+    const dx = e.clientX - d.x
+    const dy = e.clientY - d.y
+    if (!d.moved) {
+      if (Math.hypot(dx, dy) < 6) return // un toque no es arrastrar
+      d.moved = true
+      e.currentTarget.setPointerCapture(e.pointerId)
+      // el corrimiento del paseo pasa a ser parte de la posición nueva
+      xRef.current = 0
+      setX(0)
+    }
+    lastActivity.current = Date.now()
+    setDragPos(clamp({ right: d.right - dx, bottom: d.bottom - dy }))
+  }
+  const onPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current
+    if (!d || d.id !== e.pointerId) return
+    drag.current = null
+    if (!d.moved) return
+    justDragged.current = true // que soltar no cuente como clic
+    setTimeout(() => (justDragged.current = false), 50)
+    const p = clamp({ right: d.right - (e.clientX - d.x), bottom: d.bottom - (e.clientY - d.y) })
+    setMascotPrefs({ pos: p })
+    setDragPos(null)
+  }
+  const dragging = !!dragPos
   const pet = () => {
     lastActivity.current = Date.now()
     setHearts((h) => [...h, Date.now()])
@@ -196,11 +250,16 @@ export default function Mascot() {
 
   return (
     <div
-      className="pointer-events-none fixed bottom-3 right-3 z-30 flex flex-col items-end sm:bottom-5 sm:right-6"
-      style={{ transform: `translateX(-${x}px)`, transition: mood === 'walk' ? `transform ${Math.max(0.6, distance / 110)}s linear` : 'transform 0.6s ease-out' }}
+      // el gato queda fijo en su lugar; el globo va aparte (arriba o abajo, hacia un lado u otro) sin moverlo
+      className={`pointer-events-none fixed z-30 ${pos ? '' : 'bottom-3 right-3 sm:bottom-5 sm:right-6'}`}
+      style={{
+        ...(pos ? { right: pos.right, bottom: pos.bottom } : null),
+        transform: `translateX(-${x}px)`,
+        transition: dragging ? 'none' : mood === 'walk' ? `transform ${Math.max(0.6, distance / 110)}s linear` : 'transform 0.6s ease-out',
+      }}
     >
       {bubble && (
-        <div className="pet-bubble pointer-events-auto relative mb-2 max-w-[210px] rounded-2xl sm:max-w-[260px] border border-slate-200 bg-white px-3.5 py-2.5 text-sm leading-snug text-slate-800 shadow-xl">
+        <div className={`pet-bubble pointer-events-auto absolute ${nearTop ? 'top-full mt-2' : 'bottom-full mb-2'} ${nearLeft ? 'left-0' : 'right-0'} w-max max-w-[210px] rounded-2xl sm:max-w-[260px] border border-slate-200 bg-white px-3.5 py-2.5 text-sm leading-snug text-slate-800 shadow-xl`}>
           <button
             onClick={() => {
               if (bubble.to) navigate(bubble.to)
@@ -214,11 +273,13 @@ export default function Mascot() {
           <button onClick={() => setBubble(null)} className="absolute -right-2 -top-2 grid h-5 w-5 place-items-center rounded-full bg-slate-200 text-slate-600 hover:bg-slate-300" aria-label="Cerrar globo">
             <Icon name="x" size={11} />
           </button>
-          <span className="absolute -bottom-1.5 right-8 h-3 w-3 rotate-45 border-b border-r border-slate-200 bg-white" />
+          <span
+            className={`absolute h-3 w-3 border-slate-200 bg-white ${nearTop ? '-top-1.5 rotate-[225deg]' : '-bottom-1.5 rotate-45'} border-b border-r ${nearLeft ? 'left-8' : 'right-8'}`}
+          />
         </div>
       )}
 
-      <div className="group pointer-events-auto relative" style={{ width: isCat ? size * 1.25 : size, height: isCat ? size * 1.15 : size * 1.03 }}>
+      <div className="group pointer-events-auto relative" style={{ width: boxW, height: boxH }}>
         {mood === 'sleep' && (
           <div className="pointer-events-none absolute -top-2 left-1/2 text-sm font-bold text-cyan-500">
             <span className="pet-z absolute">z</span>
@@ -233,7 +294,15 @@ export default function Mascot() {
           </span>
         ))}
         <button
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={() => {
+            drag.current = null
+            setDragPos(null)
+          }}
           onClick={() => {
+            if (justDragged.current) return
             // se espera un instante por si es doble clic (mimos)
             clearTimeout(clickTimer.current)
             clickTimer.current = window.setTimeout(() => {
@@ -246,10 +315,10 @@ export default function Mascot() {
             clearTimeout(clickTimer.current)
             pet()
           }}
-          className={`block h-full w-full cursor-pointer drop-shadow-[0_8px_14px_rgba(2,6,23,0.28)] ${isCat ? '' : `pet-mood-${mood}`}`}
+          className={`block h-full w-full touch-none select-none ${dragging ? 'cursor-grabbing' : 'cursor-grab'} drop-shadow-[0_8px_14px_rgba(2,6,23,0.28)] ${isCat ? '' : `pet-mood-${mood}`}`}
           // Los gatos miran hacia la derecha en la ilustración: quieto mira hacia la app (izquierda)
           style={{ transform: (isCat ? !(mood === 'walk' && !facingLeft) : facingLeft) ? 'scaleX(-1)' : undefined }}
-          title={`${name}: tocame para preguntar · doble clic para mimos`}
+          title={`${name}: tocame para preguntar · doble clic para mimos · arrastrame para cambiarme de lugar`}
           aria-label={`Abrir el asistente (${name})`}
         >
           <PetArt pet={prefs.pet} mood={mood} clip={clip} hold={hold} onClipEnd={() => setClip(null)} />

@@ -90,7 +90,9 @@ Deno.serve(async (req) => {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, max_tokens: mode === 'chat' ? 1200 : 800, system: SYSTEM, messages }),
+    // Haiku 5.5 piensa antes de responder y ese pensamiento cuenta dentro de max_tokens:
+    // con topes chicos se gastaba todo pensando y devolvía texto vacío. Esfuerzo bajo + margen amplio.
+    body: JSON.stringify({ model: MODEL, max_tokens: 4000, output_config: { effort: 'low' }, system: SYSTEM, messages }),
   })
   const data = await res.json()
   if (!res.ok) {
@@ -99,6 +101,7 @@ Deno.serve(async (req) => {
     return json({ error: friendly }, 502)
   }
   const text = (data.content ?? []).filter((c: { type: string }) => c.type === 'text').map((c: { text: string }) => c.text).join('\n').trim()
+  if (!text) return json({ error: data.stop_reason === 'max_tokens' ? 'La respuesta se cortó antes de terminar. Probá de nuevo.' : 'Branca no devolvió texto. Probá de nuevo.' }, 502)
 
   await supabase.from('ai_usage').insert({
     workspace_id: workspaceId,
