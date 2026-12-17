@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { currentSubscription, disablePush, enablePush, getPushChat, pushSupported, setPushChat } from '../lib/push'
+import { errorText, useApp } from '../state/store'
 import { getAlertPrefs, notificationPermission, playTone, requestNotifications, setAlertPrefs, showSystemNotification, unlockAudio } from '../lib/alerts'
 import { Button, Card, CardHeader, Icon } from './ui'
 
@@ -76,11 +78,88 @@ export function AlertsCard() {
           )}
           {perm === 'granted' && <Switch on={prefs.system} onChange={(v) => update({ system: v })} label="Notificaciones del sistema" />}
         </div>
+        <PushRow onPermission={setPerm} />
       </div>
       <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-400">
-        Se configura en cada dispositivo por separado. Por ahora llegan mientras la app esté abierta (aunque sea en segundo plano); con la app cerrada del todo, todavía no.
+        Se configura en cada dispositivo por separado: activalo en la compu y en el celu.
       </p>
     </Card>
+  )
+}
+
+/** Avisos con la app cerrada (Web Push): zumbidos, pedidos y revisiones llegan aunque la app no esté abierta. */
+function PushRow({ onPermission }: { onPermission: (p: NotificationPermission) => void }) {
+  const { mode, workspaceId, userId, toast } = useApp()
+  const [on, setOn] = useState<boolean | null>(null)
+  const [chat, setChat] = useState(getPushChat)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    currentSubscription().then((s) => setOn(!!s))
+  }, [])
+
+  const activate = async () => {
+    setBusy(true)
+    try {
+      await enablePush(workspaceId, userId, chat)
+      onPermission(Notification.permission)
+      setOn(true)
+      toast('Listo: los avisos te llegan aunque la app esté cerrada')
+    } catch (e) {
+      onPermission(Notification.permission)
+      toast(`No se pudo activar: ${errorText(e)}`, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const deactivate = async () => {
+    setBusy(true)
+    await disablePush()
+    setOn(false)
+    setBusy(false)
+  }
+
+  const supported = pushSupported()
+  return (
+    <div className="px-5 py-4">
+      <div className="flex items-center gap-4">
+        <div className="flex-1">
+          <p className="text-sm font-medium text-slate-800">Avisos con la app cerrada</p>
+          <p className="text-xs text-slate-500">
+            {mode === 'demo'
+              ? 'Se activan cuando la app está conectada a Supabase (no en el modo demo).'
+              : !supported
+                ? isIOS()
+                  ? 'En iPhone funciona con la app instalada: Safari → Compartir → Agregar a inicio, y abrila desde ese ícono.'
+                  : 'Este navegador no los permite.'
+                : on
+                  ? 'Activo en este dispositivo: zumbidos, pedidos, revisiones y respuestas de clientes llegan aunque la app esté cerrada.'
+                  : 'Para que el zumbido y los pedidos te lleguen al celu aunque la app esté cerrada o el teléfono bloqueado.'}
+          </p>
+        </div>
+        {mode === 'supabase' && supported && on !== null && (on ? (
+          <Button size="sm" variant="ghost" onClick={deactivate} disabled={busy}>
+            Desactivar
+          </Button>
+        ) : (
+          <Button size="sm" onClick={activate} disabled={busy}>
+            {busy ? 'Activando…' : 'Activar'}
+          </Button>
+        ))}
+      </div>
+      {on && (
+        <div className="mt-3 flex items-center gap-4 rounded-xl bg-slate-50 px-3 py-2.5">
+          <p className="flex-1 text-xs text-slate-600">También los mensajes comunes del Canal (los zumbidos llegan siempre)</p>
+          <Switch
+            on={chat}
+            label="También los mensajes del Canal"
+            onChange={(v) => {
+              setChat(v)
+              setPushChat(workspaceId, userId, v).catch(() => {})
+            }}
+          />
+        </div>
+      )}
+    </div>
   )
 }
 

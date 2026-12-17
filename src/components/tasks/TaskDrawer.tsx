@@ -5,6 +5,8 @@ import type { Area, LinkType, OutputStatus, Priority, Stage, Task, TaskType } fr
 import { useApp } from '../../state/store'
 import { Avatar, Badge, Button, Drawer, Icon, Input, Modal, Select, Textarea } from '../ui'
 import { PiecesPanel } from './Pieces'
+import { TimePanel } from './TimePanel'
+import { ClientApprovalPanel } from './ClientApproval'
 import { openAssistant } from '../assistant/Assistant'
 import { nudgeState } from '../../lib/nudge'
 
@@ -72,6 +74,8 @@ function TaskDetail({ task }: { task: Task }) {
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
         <FlowPanel task={task} />
         <PiecesPanel task={task} />
+        <ClientApprovalPanel task={task} />
+        <TimePanel task={task} />
         <InfoPanel task={task} />
         <BlockPanel task={task} />
         {task.stage === 'aprobado' && <OutputPanel task={task} />}
@@ -704,7 +708,7 @@ function CommentsPanel({ task }: { task: Task }) {
             <Avatar member={member(c.author_id)} size={28} />
             <div className="min-w-0 flex-1 rounded-xl bg-slate-50 px-3 py-2">
               <p className="text-xs text-slate-500">
-                <b className="text-slate-700">{member(c.author_id)?.name}</b> · {relativeTime(c.created_at)}
+                <b className="text-slate-700">{member(c.author_id)?.name ?? 'Cliente'}</b> · {relativeTime(c.created_at)}
               </p>
               <p className="whitespace-pre-wrap text-sm text-slate-800">{c.message}</p>
             </div>

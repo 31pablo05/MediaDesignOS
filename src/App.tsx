@@ -1,4 +1,4 @@
-import { lazy, type ComponentType } from 'react'
+import { lazy, Suspense, type ComponentType } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from './components/layout/AppLayout'
 import Inicio from './pages/Inicio'
@@ -8,7 +8,8 @@ import { AppProvider } from './state/store'
  * Cada pantalla se descarga recién cuando se abre: la app arranca más rápido.
  * Si justo se publicó una versión nueva y el archivo viejo ya no existe, recarga una vez.
  */
-function page<T extends ComponentType>(load: () => Promise<{ default: T }>) {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function page<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
   return lazy(() =>
     load().catch((e) => {
       if (!sessionStorage.getItem('mdos-chunk-reload')) {
@@ -32,8 +33,20 @@ const ClienteDetalle = page(() => import('./pages/ClienteDetalle'))
 const Ventas = page(() => import('./pages/Ventas'))
 const Cobros = page(() => import('./pages/Cobros'))
 const Configuracion = page(() => import('./pages/Configuracion'))
+const Numeros = page(() => import('./pages/Numeros'))
+const AprobarCliente = page(() => import('./pages/AprobarCliente'))
+
+/** /aprobar/<token>: página pública para el cliente, sin login ni menú. */
+const clientToken = () => window.location.pathname.match(/^\/aprobar\/([\w-]+)\/?$/)?.[1]
 
 export default function App() {
+  const token = clientToken()
+  if (token)
+    return (
+      <Suspense fallback={null}>
+        <AprobarCliente token={token} />
+      </Suspense>
+    )
   return (
     <BrowserRouter>
       <AppProvider>
@@ -51,6 +64,7 @@ export default function App() {
             <Route path="clientes/:id" element={<ClienteDetalle />} />
             <Route path="ventas" element={<Ventas />} />
             <Route path="cobros" element={<Cobros />} />
+            <Route path="numeros" element={<Numeros />} />
             <Route path="configuracion" element={<Configuracion />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

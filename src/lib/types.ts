@@ -139,6 +139,38 @@ export interface Payment extends Base {
   status: 'pending' | 'paid'
   due_date: string | null
   paid_at: string | null
+  /** Abono mensual: se crea solo el del mes siguiente */
+  recurring?: boolean
+  /** Todos los meses de un mismo abono comparten este id */
+  series_id?: string | null
+  /** Mes del abono (YYYY-MM) */
+  period?: string | null
+}
+
+/** Tiempo dedicado a una tarea: con el reloj (ended_at vacío = corriendo) o cargado a mano. */
+export interface TimeEntry extends Base {
+  task_id: string
+  user_id: string
+  started_at: string
+  ended_at: string | null
+  /** Minutos totales (se guarda al parar el reloj o al cargar a mano) */
+  minutes: number | null
+  note?: string | null
+}
+
+export type ClientReviewStatus = 'pendiente' | 'aprobado' | 'cambios'
+
+/** Link secreto para que el cliente apruebe o pida cambios sin tener cuenta. */
+export interface ClientReview extends Base {
+  task_id: string
+  version: number
+  token: string
+  expires_at: string
+  status: ClientReviewStatus
+  comment: string | null
+  client_name: string | null
+  responded_at: string | null
+  created_by: string | null
 }
 
 export interface Activity extends Base {
@@ -229,12 +261,15 @@ export interface Tables {
   notifications: Notification
   messages: Message
   task_files: TaskFile
+  time_entries: TimeEntry
+  client_reviews: ClientReview
 }
 
 export type TableName = keyof Tables
 export const TABLES: TableName[] = [
   'clients', 'projects', 'deals', 'tasks', 'task_reviews', 'comments',
   'task_links', 'ideas', 'events', 'payments', 'activity_log', 'notifications', 'messages', 'task_files',
+  'time_entries', 'client_reviews',
 ]
 
 export type DB = { [K in TableName]: Tables[K][] }

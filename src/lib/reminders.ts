@@ -1,4 +1,4 @@
-import { addDays, localDay, money, timeOf, today } from './dates'
+import { addDays, daysFromToday, localDay, money, timeOf, today } from './dates'
 import type { DB, Member } from './types'
 
 /**
@@ -9,7 +9,7 @@ import type { DB, Member } from './types'
 export interface Reminder {
   /** Identifica el aviso: no se repite en el mismo dispositivo */
   key: string
-  when: 'hoy' | 'mañana'
+  when: 'hoy' | 'mañana' | 'pronto' | 'vencido'
   /** Día (YYYY-MM-DD) y hora (HH:mm) si tiene */
   day: string
   time?: string
@@ -94,21 +94,47 @@ export function buildReminders(db: DB, me: Member, clientName: (id: string | nul
     }
   })
 
-  // Cobros que vencen mañana
+  // Cobros: unos días antes, el día anterior y, si se pasó la fecha, una vez por semana
   db.payments.forEach((p) => {
-    if (p.status !== 'pending' || p.due_date !== tomorrow) return
-    out.push({
-      key: `pay-${p.id}-${p.due_date}`,
-      when: 'mañana',
-      day: tomorrow,
-      kind: 'cobro',
-      title: p.description,
-      text: `Mañana vence el cobro de ${clientName(p.client_id) || 'un cliente'}: ${p.description} (${money(p.amount)}).`,
-      to: '/cobros',
-    })
+    if (p.status !== 'pending' || !p.due_date) return
+    const who = clientName(p.client_id) || 'un cliente'
+    const diff = daysFromToday(p.due_date)
+    if (diff === 1) {
+      out.push({
+        key: `pay-${p.id}-${p.due_date}`,
+        when: 'mañana',
+        day: tomorrow,
+        kind: 'cobro',
+        title: p.description,
+        text: `Mañana vence el cobro de ${who}: ${p.description} (${money(p.amount)}).`,
+        to: '/cobros',
+      })
+    } else if (diff >= 2 && diff <= 3) {
+      out.push({
+        key: `pay-soon-${p.id}-${p.due_date}`,
+        when: 'pronto',
+        day: p.due_date,
+        kind: 'cobro',
+        title: p.description,
+        text: `En ${diff} días vence el cobro de ${who}: ${p.description} (${money(p.amount)}). Si hace falta, mandale el recordatorio.`,
+        to: '/cobros',
+      })
+    } else if (diff < 0) {
+      const late = -diff
+      out.push({
+        // se repite una vez por semana mientras siga sin cobrarse
+        key: `pay-late-${p.id}-${p.due_date}-${Math.floor((late - 1) / 7)}`,
+        when: 'vencido',
+        day: p.due_date,
+        kind: 'cobro',
+        title: p.description,
+        text: `El cobro de ${who} (${p.description}, ${money(p.amount)}) venció hace ${late === 1 ? '1 día' : `${late} días`} y sigue sin cobrarse.`,
+        to: '/cobros',
+      })
+    }
   })
 
-  const rank = { hoy: 0, mañana: 1 }
+  const rank = { vencido: 0, hoy: 1, mañana: 2, pronto: 3 }
   return out.sort((a, b) => rank[a.when] - rank[b.when] || (a.time ?? '99').localeCompare(b.time ?? '99'))
 }
 

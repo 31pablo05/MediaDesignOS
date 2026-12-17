@@ -6,6 +6,7 @@ import { mascotSay } from '../../lib/mascot'
 import { buildReminders, markReminded, wasReminded } from '../../lib/reminders'
 import { useApp } from '../../state/store'
 
+const WHEN_TITLE = { hoy: 'Hoy', mañana: 'Mañana', pronto: 'En unos días', vencido: 'Cobro vencido' }
 const CHECK_EVERY_MS = 10 * 60 * 1000
 
 /**
@@ -44,7 +45,7 @@ export default function Reminders() {
       const first = pending[0]
       const more = pending.length - 1
       mascotSay({
-        text: more > 0 ? `${first.text} Y ${more === 1 ? 'hay 1 cosa más' : `hay ${more} cosas más`} para ${pending.some((r) => r.when === 'mañana') ? 'mañana' : 'hoy'}.` : first.text,
+        text: more > 0 ? `${first.text} Y ${more === 1 ? 'hay 1 cosa más' : `hay ${more} cosas más`} para ${pending.some((r) => r.when === 'mañana') ? 'mañana' : 'estos días'}.` : first.text,
         to: more > 0 ? '/' : first.to,
         mood: 'surprised',
         seconds: 14,
@@ -52,7 +53,7 @@ export default function Reminders() {
       const prefs = getAlertPrefs()
       if (prefs.sound) playTone('alert')
       if (prefs.system) {
-        pending.slice(0, 3).forEach((r, i) => showSystemNotification(r.when === 'hoy' ? 'Hoy' : 'Mañana', r.text, r.to, `mdos-rec-${i}-${r.key}`))
+        pending.slice(0, 3).forEach((r, i) => showSystemNotification(WHEN_TITLE[r.when], r.text, r.to, `mdos-rec-${i}-${r.key}`))
       }
     }, 21000)
     return () => clearTimeout(timer)

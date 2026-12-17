@@ -64,10 +64,13 @@ Con eso, todo lo que carguen se guarda en la base compartida y se ve en vivo en 
 | `supabase/ajustes-v0.5.sql` | Piezas (imágenes y videos) en las tareas: carpeta privada `piezas` |
 | `supabase/ajustes-v0.7.sql` | Fotos, audios y stickers en el Canal |
 | `supabase/ajustes-v0.9.sql` | Asistente con IA: consumo y resumen del día |
+| `supabase/ajustes-v0.19.sql` | Abonos mensuales, tiempo por tarea, aprobación del cliente por link y avisos con la app cerrada |
 
 **Asistente con IA.** Usa Claude Haiku a través de la función `supabase/functions/asistente/index.ts`, que se instala desde **Supabase → Edge Functions** (editor del panel, nombre `asistente`). La clave de Anthropic se guarda en **Edge Functions → Secrets** como `ANTHROPIC_API_KEY`: nunca va en la app ni en GitHub. Tope: 40 consultas por persona cada 24 horas.
 
 **Avisos y sugerencias del compañero.** La app avisa sola un día antes de lo que hay en el calendario, las entregas, las publicaciones y los cobros (globito del compañero, sonido y notificación del sistema, una vez por dispositivo), y en Inicio muestra **Se viene** y **Sugerencias**: tareas olvidadas, secciones sin usar y lo que se habló en el Canal y no se anotó. Esa última parte usa la IA una vez por día (solo si hubo mensajes nuevos), así que después de actualizar hay que volver a pegar `supabase/functions/asistente/index.ts` en la función `asistente` y desplegarla. No hace falta correr SQL nuevo.
+
+**Avisos con la app cerrada y aprobación del cliente (v0.19).** Usan dos funciones más en **Supabase → Edge Functions**: `avisos` (`supabase/functions/avisos/index.ts`) y `cliente` (`supabase/functions/cliente/index.ts`, con **Verify JWT apagado** porque el cliente no inicia sesión). Necesitan los secretos `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (se generan con `npx web-push generate-vapid-keys`) y `VAPID_SUBJECT` (`mailto:` + un email). Cada uno activa los avisos en **Configuración → Avisos con la app cerrada**, en la compu y en el celu (en iPhone, con la app instalada en la pantalla de inicio).
 
 > El plan Free de Supabase pausa el proyecto si pasa 1 semana sin uso y no hace backups automáticos. Usándolo todos los días no se pausa. Cada tanto, exportá un backup desde el panel de Supabase.
 

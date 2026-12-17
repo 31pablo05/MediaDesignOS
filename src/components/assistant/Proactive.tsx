@@ -30,11 +30,11 @@ export function UpcomingCard() {
         {reminders.map((r) => (
           <li key={r.key}>
             <Link to={r.to} className="flex items-start gap-3 px-5 py-3 hover:bg-slate-50">
-              <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg ${r.when === 'hoy' ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-600'}`}>
+              <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg ${r.when === 'hoy' || r.when === 'vencido' ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-600'}`}>
                 <Icon name={KIND_ICON[r.kind]} size={16} />
               </span>
               <span className="min-w-0 flex-1 text-sm text-slate-700">
-                <span className={`mr-1.5 text-[11px] font-bold uppercase tracking-wide ${r.when === 'hoy' ? 'text-rose-600' : 'text-amber-600'}`}>{r.when}</span>
+                <span className={`mr-1.5 text-[11px] font-bold uppercase tracking-wide ${r.when === 'hoy' || r.when === 'vencido' ? 'text-rose-600' : 'text-amber-600'}`}>{r.when === 'pronto' ? 'en unos días' : r.when}</span>
                 {r.text}
               </span>
             </Link>

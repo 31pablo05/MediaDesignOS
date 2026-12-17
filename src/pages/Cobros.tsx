@@ -91,6 +91,11 @@ export function PaymentsTable({ payments, hideClient }: { payments: Payment[]; h
               <p className="text-sm text-slate-600">
                 {p.description}
                 {project && <span className="text-slate-400"> · {project.name}</span>}
+                {p.series_id && (
+                  <span className={`ml-2 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 align-middle text-[11px] font-semibold ${p.recurring ? 'bg-cyan-50 text-cyan-700' : 'bg-slate-100 text-slate-500'}`} title={p.recurring ? 'Abono mensual: el del mes que viene se crea solo' : 'Era un abono mensual (ya no se repite)'}>
+                    <Icon name="undo" size={11} /> {p.recurring ? 'Mensual' : 'Mensual (pausado)'}
+                  </span>
+                )}
               </p>
               <p className="text-xs text-slate-400">{st === 'paid' ? `Cobrado ${shortDate(p.paid_at)}` : p.due_date ? `Vence ${shortDate(p.due_date)}` : 'Sin vencimiento'}</p>
             </div>
@@ -136,9 +141,12 @@ export function PaymentForm({ clientId, payment, onClose }: { clientId?: string;
     due_date: payment?.due_date ?? '',
     status: payment?.status ?? 'pending',
     paid_at: payment?.paid_at ?? '',
+    recurring: false,
   })
+  // ¿Este cobro es parte de un abono que sigue activo?
+  const seriesActive = !!payment?.series_id && db.payments.some((x) => x.series_id === payment.series_id && x.recurring)
   const projects = db.projects.filter((p) => p.client_id === f.client_id)
-  const valid = f.client_id && f.description.trim() && Number(f.amount) > 0 && (f.status !== 'paid' || f.paid_at)
+  const valid = f.client_id && f.description.trim() && Number(f.amount) > 0 && (f.status !== 'paid' || f.paid_at) && (!f.recurring || f.due_date)
   return (
     <Modal
       open
@@ -157,7 +165,7 @@ export function PaymentForm({ clientId, payment, onClose }: { clientId?: string;
                 const paid = f.status === 'paid'
                 await actions.updatePayment(payment.id, { ...base, status: paid ? 'paid' : 'pending', paid_at: paid ? f.paid_at : null })
               } else {
-                await actions.createPayment({ ...base, paid_at: null })
+                await actions.createPayment({ ...base, paid_at: null, recurring: f.recurring })
               }
               onClose()
             }}
@@ -199,6 +207,30 @@ export function PaymentForm({ clientId, payment, onClose }: { clientId?: string;
         <Field label="Vence">
           <Input type="date" value={f.due_date} onChange={(e) => setF({ ...f, due_date: e.target.value })} />
         </Field>
+        {!payment && (
+          <label className="flex items-start gap-3 rounded-xl border border-cyan-200 bg-cyan-50/60 px-3 py-2.5 sm:col-span-2">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-cyan-600" checked={f.recurring} onChange={(e) => setF({ ...f, recurring: e.target.checked })} />
+            <span className="text-sm text-slate-700">
+              <b>Abono mensual</b>: se repite solo todos los meses, el mismo día.
+              <span className="block text-xs text-slate-500">El del mes siguiente aparece una semana antes de vencer. Avisa 3 días antes, el día anterior y si queda vencido.{f.recurring && !f.due_date && <b className="text-rose-600"> Poné la fecha de vencimiento.</b>}</span>
+            </span>
+          </label>
+        )}
+        {payment && (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 px-3 py-2.5 text-sm text-slate-600 sm:col-span-2">
+            <Icon name="undo" size={15} className="text-cyan-600" />
+            <span className="flex-1">{seriesActive ? 'Es un abono mensual: se repite solo cada mes.' : payment.series_id ? 'Era un abono mensual, pero está pausado.' : 'Cobro único (no se repite).'}</span>
+            {seriesActive ? (
+              <Button size="sm" variant="secondary" onClick={() => confirm('¿Dejar de repetir este abono? Los meses ya creados quedan.') && actions.stopRecurring(payment)}>
+                Dejar de repetir
+              </Button>
+            ) : (
+              <Button size="sm" variant="secondary" disabled={!payment.due_date} title={payment.due_date ? '' : 'Necesita fecha de vencimiento'} onClick={() => actions.startRecurring(payment)}>
+                {payment.series_id ? 'Volver a repetir' : 'Hacerlo mensual'}
+              </Button>
+            )}
+          </div>
+        )}
         {payment && (
           <>
             <Field label="Estado">
