@@ -59,6 +59,16 @@ export default function LiveAlerts() {
     const incoming = fresh.filter((m) => m.author_id !== userId)
     if (incoming.length === 0) return
     const prefs = getAlertPrefs()
+    // Zumbido: suena distinto, sacude la pantalla y avisa aunque el Canal esté abierto
+    const buzz = [...incoming].reverse().find((m) => m.kind === 'buzz')
+    if (buzz) {
+      const who = member(buzz.author_id)?.name ?? 'Tu socio/a'
+      if (prefs.sound) playTone('buzz')
+      buzzScreen()
+      mascotSay({ text: `🔔 ${who} te zumbó: “${buzz.body.slice(0, 90)}”`, to: '/canal', mood: 'surprised', seconds: 12 })
+      if (prefs.system && document.visibilityState !== 'visible') showSystemNotification(`🔔 ${who} te mandó un zumbido`, buzz.body.slice(0, 180), '/canal', `mdos-zumbido-${buzz.id}`)
+      return
+    }
     if (prefs.sound) playTone('chat')
     {
       const last = incoming[incoming.length - 1]

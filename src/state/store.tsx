@@ -5,7 +5,7 @@ import { TABLES, type Message, type MessageReply, type CalEvent, type Client, ty
 import Login from '../pages/Login'
 import { LogoMark } from '../components/ui'
 import { prepareFile } from '../lib/media'
-import { NUDGE_AFTER_HOURS, nudgeState } from '../lib/nudge'
+import { chatBuzzWait, NUDGE_AFTER_HOURS, nudgeState, randomBuzzPhrase } from '../lib/nudge'
 
 type Toast = { id: number; message: string; tone: 'ok' | 'error' }
 
@@ -395,6 +395,16 @@ function buildActions({ db, me, members, store, toast, workspaceId }: ActionDeps
     },
     async sendSticker(sticker: string, taskId: string | null, replyTo?: MessageReply | null) {
       await store.insert('messages', { author_id: me.id, body: '', task_id: taskId, pinned: false, kind: 'sticker', attachment: { sticker, reply_to: replyTo ?? null } })
+    },
+    /** Zumbido en el Canal: sacude la pantalla de la otra persona (con un minuto de espera entre uno y otro). */
+    async sendBuzz(text: string, taskId: string | null): Promise<boolean> {
+      const wait = chatBuzzWait(db.messages, me.id)
+      if (wait > 0) {
+        toast(`Esperá ${wait} s para volver a zumbar`, 'error')
+        return false
+      }
+      await store.insert('messages', { author_id: me.id, body: text.trim() || randomBuzzPhrase(), task_id: taskId, pinned: false, kind: 'buzz', attachment: null })
+      return true
     },
     /** Foto o video al Canal: se achica, se le hace miniatura y se sube a la carpeta privada. */
     async sendMedia(file: File, caption: string, taskId: string | null, onProgress?: (pct: number) => void, replyTo?: MessageReply | null): Promise<void> {
