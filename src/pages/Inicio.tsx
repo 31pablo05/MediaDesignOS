@@ -50,6 +50,10 @@ export default function Inicio() {
   const pendingPay = db.payments.filter((p) => p.status === 'pending' && ((p.due_date ?? '').slice(0, 7) <= month))
   const overduePay = pendingPay.filter((p) => p.due_date && daysFromToday(p.due_date) < 0)
   const paidMonth = db.payments.filter((p) => p.status === 'paid' && (p.paid_at ?? '').slice(0, 7) === month)
+  // Lo que vence este mes: cuánto ya se cobró de eso
+  const dueMonth = db.payments.filter((p) => (p.due_date ?? '').slice(0, 7) === month)
+  const dueMonthTotal = dueMonth.reduce((a, p) => a + Number(p.amount), 0)
+  const dueMonthPaid = dueMonth.filter((p) => p.status === 'paid').reduce((a, p) => a + Number(p.amount), 0)
   const pinned = db.messages.filter((m) => m.pinned)
   const lastMsgs = [...db.messages].filter((m) => !m.pinned).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 3)
 
@@ -164,7 +168,7 @@ export default function Inicio() {
                         <Avatar member={member(a.user_id)} size={30} />
                         <span className="min-w-0 flex-1 text-sm">
                           <span className="text-slate-800">
-                            <b>{member(a.user_id)?.name}</b> {a.action} <span className="text-slate-600">“{String(a.metadata?.title ?? '')}”</span>
+                            <b>{member(a.user_id)?.name ?? 'El cliente'}</b> {a.user_id ? a.action : a.action.replace(/^el cliente /, '')} <span className="text-slate-600">“{String(a.metadata?.title ?? '')}”</span>
                           </span>
                           <span className="block text-xs text-slate-400">{relativeTime(a.created_at)}</span>
                         </span>
@@ -252,6 +256,16 @@ export default function Inicio() {
             <p className="flex items-center gap-2 font-semibold text-slate-900">
               <Icon name="money" size={17} className="text-slate-500" /> Cobros del mes
             </p>
+            {dueMonthTotal > 0 && (
+              <div className="mt-2">
+                <p className="text-sm text-slate-600">
+                  Este mes: cobrado <b className="text-emerald-700">{money(dueMonthPaid)}</b> de <b className="text-slate-800">{money(dueMonthTotal)}</b>
+                </p>
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100" title={`${Math.round((dueMonthPaid / dueMonthTotal) * 100)}% de lo que vence este mes`}>
+                  <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.min(100, (dueMonthPaid / dueMonthTotal) * 100)}%` }} />
+                </div>
+              </div>
+            )}
             <div className="mt-3 grid grid-cols-3 gap-2 text-center">
               <div className="rounded-xl bg-emerald-50 py-2">
                 <p className="text-sm font-bold text-emerald-700">{money(paidMonth.reduce((a, p) => a + Number(p.amount), 0))}</p>

@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from '../data/api'
 import { STAGE_LABEL, stageLabel } from '../lib/labels'
-import { TABLES, type Message, type MessageReply, type CalEvent, type Client, type DB, type Deal, type Idea, type Member, type OutputStatus, type Payment, type Project, type Stage, type TableName, type Tables, type Task, type TaskFile, type TaskLink } from '../lib/types'
+import { TABLES, type Message, type MessageReply, type CalEvent, type Client, type DB, type Deal, type Idea, type Member, type OutputStatus, type Payment, type Project, type Stage, type TableName, type Tables, type Task, type TaskFile, type TaskLink, type ClientReview, type TimeEntry } from '../lib/types'
 import Login from '../pages/Login'
 import { LogoMark } from '../components/ui'
 import { prepareFile } from '../lib/media'
 import { chatBuzzWait, NUDGE_AFTER_HOURS, nudgeState, randomBuzzPhrase } from '../lib/nudge'
+import { missingRecurring } from '../lib/recurring'
+import { entryMinutes, formatMinutes, runningEntry } from '../lib/time'
 
 type Toast = { id: number; message: string; tone: 'ok' | 'error' }
 
@@ -185,6 +187,23 @@ function Workspace({ userId, children }: { userId: string; children: ReactNode }
     }
   }, [workspaceId, userId])
 
+  // Abonos mensuales: crea solo el cobro del mes siguiente (una semana antes de que venza)
+  const recurringTried = useRef(new Set<string>())
+  useEffect(() => {
+    if (!workspaceId) return
+    const todo = missingRecurring(db.payments).filter((p) => !recurringTried.current.has(`${p.series_id}-${p.period}`))
+    if (todo.length === 0) return
+    todo.forEach((p) => recurringTried.current.add(`${p.series_id}-${p.period}`))
+    ;(async () => {
+      for (const p of todo) {
+        // Si el otro ya lo creó, la base lo rechaza (un cobro por mes de cada abono) y se sigue
+        await api.insert('payments', p, workspaceId).catch(() => {})
+      }
+      const rows = await api.loadTable('payments', workspaceId).catch(() => null)
+      if (rows) setDb((d) => ({ ...d, payments: rows }))
+    })()
+  }, [workspaceId, db.payments])
+
   // Atajo global Ctrl/Cmd + K
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -208,6 +227,9 @@ function Workspace({ userId, children }: { userId: string; children: ReactNode }
         try {
           const created = await api.insert(table, row, workspaceId)
           setDb((d) => ({ ...d, [table]: [...(d[table] as { id: string }[]).filter((r) => r.id !== created.id), created] }))
+          // Avisos con la app cerrada: la función "avisos" decide a quién le llega
+          if (table === 'notifications') api.sendPush({ notification_ids: [created.id] })
+          if (table === 'messages') api.sendPush({ message_id: created.id })
           return created
         } catch (e) {
           toast(`No se pudo guardar: ${errorText(e)}`, 'error')
@@ -726,7 +748,26 @@ function buildActions({ db, me, members, store, toast, workspaceId }: ActionDeps
     deleteEvent: (id: string) => store.remove('events', id),
 
     // ---------- Cobros ----------
-    createPayment: (input: Partial<Payment>) => store.insert('payments', { status: 'pending', ...input }),
+    createPayment: (input: Partial<Payment>) =>
+      store.insert('payments', {
+        status: 'pending',
+        ...input,
+        // Abono mensual: todos los meses comparten series_id; period evita duplicados
+        ...(input.recurring ? { series_id: crypto.randomUUID(), period: input.due_date?.slice(0, 7) ?? null } : {}),
+      }),
+    /** Deja de repetir un abono: no se crean más meses (los ya creados quedan). */
+    async stopRecurring(p: Payment) {
+      const rows = p.series_id ? db.payments.filter((x) => x.series_id === p.series_id) : [p]
+      await Promise.all(rows.filter((x) => x.recurring).map((x) => store.update('payments', x.id, { recurring: false })))
+      toast('Listo: ese abono ya no se repite')
+    },
+    /** Convierte un cobro existente en abono mensual (o lo vuelve a activar). */
+    async startRecurring(p: Payment) {
+      const seriesId = p.series_id ?? p.id
+      const latest = db.payments.filter((x) => x.series_id === seriesId).sort((a, b) => (a.period ?? '').localeCompare(b.period ?? '')).pop() ?? p
+      await store.update('payments', latest.id, { recurring: true, series_id: seriesId, period: latest.period ?? latest.due_date?.slice(0, 7) ?? null })
+      toast('Abono mensual activado: el del mes que viene se crea solo')
+    },
     async markPaid(p: Payment) {
       const d = new Date()
       const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -743,6 +784,61 @@ function buildActions({ db, me, members, store, toast, workspaceId }: ActionDeps
       toast('Cobro actualizado')
     },
     deletePayment: (id: string) => store.remove('payments', id),
+
+    // ---------- Tiempo por tarea ----------
+    /** Prende el reloj en una tarea (si había otro corriendo, lo para). */
+    async startTimer(task: Task) {
+      const running = runningEntry(db, me.id)
+      if (running?.task_id === task.id) return
+      if (running) await actions.stopTimer(running, true)
+      await store.insert('time_entries', { task_id: task.id, user_id: me.id, started_at: new Date().toISOString(), ended_at: null, minutes: null })
+      toast(`Reloj prendido en "${task.title}"`)
+    },
+    /** Para el reloj. Si quedó prendido muchas horas, pregunta cuánto se trabajó de verdad. */
+    async stopTimer(entry: TimeEntry, quiet = false) {
+      let minutes = entryMinutes(entry)
+      if (minutes > 8 * 60 && !quiet) {
+        const answer = prompt(`El reloj estuvo prendido ${formatMinutes(minutes)}. ¿Cuántos minutos le dedicaste de verdad?`, String(minutes))
+        if (answer === null) return
+        const n = Number(answer.replace(',', '.'))
+        if (Number.isFinite(n) && n >= 0) minutes = Math.round(n)
+      }
+      await store.update('time_entries', entry.id, { ended_at: new Date().toISOString(), minutes })
+      if (!quiet) toast(`Anotado: ${formatMinutes(minutes)}`)
+    },
+    /** Carga a mano: "le dediqué 2 h el martes". */
+    async addTime(task: Task, minutes: number, day: string, note?: string) {
+      const [y, m, d] = day.split('-').map(Number)
+      const at = new Date(y, m - 1, d, 12).toISOString()
+      await store.insert('time_entries', { task_id: task.id, user_id: me.id, started_at: at, ended_at: at, minutes: Math.round(minutes), note: note?.trim() || null })
+      toast(`Anotado: ${formatMinutes(minutes)}`)
+    },
+    deleteTimeEntry: (id: string) => store.remove('time_entries', id),
+
+    // ---------- Aprobación del cliente ----------
+    /** Crea el link secreto para que el cliente apruebe la versión actual (vence en 14 días). */
+    async createClientLink(task: Task): Promise<ClientReview> {
+      const bytes = crypto.getRandomValues(new Uint8Array(24))
+      const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+      const review = await store.insert('client_reviews', {
+        task_id: task.id,
+        version: task.current_version,
+        token,
+        expires_at: new Date(Date.now() + 14 * 864e5).toISOString(),
+        status: 'pendiente',
+        comment: null,
+        client_name: null,
+        responded_at: null,
+        created_by: me.id,
+      })
+      log('task', task.id, 'generó el link para el cliente de', task.title)
+      return review
+    },
+    /** Anula un link: deja de funcionar enseguida. */
+    async revokeClientLink(r: ClientReview) {
+      await store.update('client_reviews', r.id, { expires_at: new Date().toISOString() })
+      toast('Link anulado')
+    },
 
     // ---------- Ideas ----------
     createIdea: (input: Partial<Idea>) => store.insert('ideas', { created_by: me.id, converted_task_id: null, ...input }),

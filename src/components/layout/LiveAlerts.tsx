@@ -5,6 +5,7 @@ import { chatOnScreen, useMiniChat } from '../../lib/miniChat'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { buzzScreen, getAlertPrefs, playTone, registerServiceWorker, showSystemNotification, unlockAudio } from '../../lib/alerts'
 import { useApp } from '../../state/store'
+import { refreshPush } from '../../lib/push'
 
 const APP_TITLE = 'MediaDesign OS'
 
@@ -13,7 +14,7 @@ const APP_TITLE = 'MediaDesign OS'
  * y el contador en la pestaña del navegador. No dibuja nada.
  */
 export default function LiveAlerts() {
-  const { db, userId, member, openTask, chatSeen } = useApp()
+  const { db, userId, member, openTask, chatSeen, workspaceId } = useApp()
   const navigate = useNavigate()
   const location = useLocation()
   useMiniChat() // para recalcular el contador al abrir o achicar la ventanita
@@ -38,6 +39,11 @@ export default function LiveAlerts() {
       window.removeEventListener('keydown', unlock)
     }
   }, [navigate])
+
+  // Si este dispositivo tiene activados los avisos con la app cerrada, se renueva la suscripción
+  useEffect(() => {
+    refreshPush(workspaceId, userId).catch(() => {})
+  }, [workspaceId, userId])
 
   // /?tarea=<id> abre esa tarea (lo usan las notificaciones)
   useEffect(() => {

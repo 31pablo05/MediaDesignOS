@@ -74,12 +74,28 @@ export function buildDemoDB(): DB {
     task('t14', { title: 'Actualizar portfolio de la web', area: 'internal', type: 'sitio_web', assignee_id: null, stage: 'pendiente', priority: 'baja', due_date: addDays(t, 10) }),
     task('t15', { title: 'Revisar cobro Santa María', client_id: 'c-santamaria', area: 'administration', type: 'administracion', requires_review: false, assignee_id: PABLO, stage: 'aprobado' }),
     task('t16', { title: 'Responder mails de clientes', area: 'internal', type: 'otro', requires_review: false, assignee_id: PABLO, stage: 'pendiente', priority: 'baja', due_date: t }),
+    // Terminadas en meses anteriores (para ver "Números del estudio")
+    task('t17', { title: 'Reel vacunación antigripal', client_id: 'c-ims', type: 'reel', assignee_id: YAMILA, reviewer_id: PABLO, stage: 'aprobado', output_status: 'listo', due_date: addDays(t, -32), current_version: 2 }, 50000),
+    task('t18', { title: 'Carrusel horarios de verano', client_id: 'c-santamaria', type: 'carrusel', assignee_id: YAMILA, reviewer_id: PABLO, stage: 'aprobado', output_status: 'listo', due_date: addDays(t, -38) }, 58000),
+    task('t19', { title: 'Landing jornadas de endoscopía', client_id: 'c-ims', type: 'sitio_web', assignee_id: PABLO, reviewer_id: YAMILA, stage: 'aprobado', output_status: 'listo', due_date: addDays(t, -45) }, 70000),
+    task('t20', { title: 'Post fixture del torneo', client_id: 'c-cai', type: 'post', assignee_id: PABLO, reviewer_id: YAMILA, stage: 'aprobado', output_status: 'listo', due_date: addDays(t, -64) }, 95000),
+    task('t21', { title: 'Historia promo 2x1', client_id: 'c-pipina', type: 'historia', assignee_id: YAMILA, reviewer_id: PABLO, stage: 'aprobado', output_status: 'listo', due_date: addDays(t, -70), current_version: 3 }, 104000),
+    task('t22', { title: 'Reel aniversario del club', client_id: 'c-cai', type: 'reel', assignee_id: PABLO, reviewer_id: YAMILA, stage: 'aprobado', output_status: 'listo', due_date: addDays(t, -9) }, 16000),
   ]
 
   const task_reviews: DB['task_reviews'] = [
     { ...base('r1', 300), task_id: 't1', version: 1, reviewer_id: PABLO, decision: 'cambios_solicitados', comment: 'Cambiar la primera toma y reducir el texto.', is_exception: false },
     { ...base('r2', 900), task_id: 't2', version: 1, reviewer_id: PABLO, decision: 'aprobado', comment: null, is_exception: false },
     { ...base('r3', 1500), task_id: 't6', version: 1, reviewer_id: YAMILA, decision: 'aprobado', comment: null, is_exception: false },
+    { ...base('r4', 48000), task_id: 't17', version: 1, reviewer_id: PABLO, decision: 'cambios_solicitados', comment: 'Más corto el cierre.', is_exception: false },
+    { ...base('r5', 46500), task_id: 't17', version: 2, reviewer_id: PABLO, decision: 'aprobado', comment: null, is_exception: false },
+    { ...base('r6', 56000), task_id: 't18', version: 1, reviewer_id: PABLO, decision: 'aprobado', comment: null, is_exception: false },
+    { ...base('r7', 63000), task_id: 't19', version: 1, reviewer_id: YAMILA, decision: 'aprobado', comment: null, is_exception: false },
+    { ...base('r8', 92000), task_id: 't20', version: 1, reviewer_id: YAMILA, decision: 'aprobado', comment: null, is_exception: false },
+    { ...base('r9', 103000), task_id: 't21', version: 1, reviewer_id: PABLO, decision: 'cambios_solicitados', comment: 'Cambiar la tipografía.', is_exception: false },
+    { ...base('r10', 102000), task_id: 't21', version: 2, reviewer_id: PABLO, decision: 'cambios_solicitados', comment: 'El precio más grande.', is_exception: false },
+    { ...base('r11', 99000), task_id: 't21', version: 3, reviewer_id: PABLO, decision: 'aprobado', comment: null, is_exception: false },
+    { ...base('r12', 14000), task_id: 't22', version: 1, reviewer_id: YAMILA, decision: 'aprobado', comment: null, is_exception: false },
   ]
 
   const comments: DB['comments'] = [
@@ -110,8 +126,8 @@ export function buildDemoDB(): DB {
   ]
 
   const payments: DB['payments'] = [
-    { ...base('pay1'), client_id: 'c-ims', project_id: null, description: 'Abono mensual redes', amount: 350000, status: 'paid', due_date: addDays(t, -5), paid_at: addDays(t, -4) },
-    { ...base('pay2'), client_id: 'c-santamaria', project_id: null, description: 'Abono mensual redes', amount: 350000, status: 'pending', due_date: addDays(t, -2), paid_at: null },
+    { ...base('pay1'), client_id: 'c-ims', project_id: null, description: 'Abono mensual redes', amount: 350000, status: 'paid', due_date: addDays(t, -5), paid_at: addDays(t, -4), recurring: true, series_id: 'serie-ims', period: addDays(t, -5).slice(0, 7) },
+    { ...base('pay2'), client_id: 'c-santamaria', project_id: null, description: 'Abono mensual redes', amount: 350000, status: 'pending', due_date: addDays(t, -2), paid_at: null, recurring: true, series_id: 'serie-sm', period: addDays(t, -2).slice(0, 7) },
     { ...base('pay3'), client_id: 'c-cmp', project_id: 'p-cmp-web', description: 'Web — anticipo 50%', amount: 300000, status: 'paid', due_date: addDays(t, -20), paid_at: addDays(t, -19) },
     { ...base('pay4'), client_id: 'c-cmp', project_id: 'p-cmp-web', description: 'Web — saldo 50%', amount: 300000, status: 'pending', due_date: addDays(t, 15), paid_at: null },
   ]
@@ -137,5 +153,17 @@ export function buildDemoDB(): DB {
     { ...base('m3', 40), author_id: YAMILA, body: 'Dale, a la tarde lo veo. ¿Me pasás el flyer de endoscopía si te sobra tiempo?', pinned: false, task_id: null },
   ]
 
-  return { clients, projects, deals, tasks, task_reviews, comments, task_links, ideas, events, payments, activity_log, notifications, messages, task_files: [] }
+  // Tiempo dedicado (horas cargadas a mano o con el reloj)
+  const te = (id: string, task_id: string, user_id: string, daysAgo: number, minutes: number) => {
+    const started = at(-daysAgo, 11)
+    return { ...base(id, daysAgo * 1440), task_id, user_id, started_at: started, ended_at: started, minutes, note: null }
+  }
+  const time_entries: DB['time_entries'] = [
+    te('te1', 't1', YAMILA, 3, 150), te('te2', 't1', YAMILA, 1, 90), te('te3', 't2', YAMILA, 4, 60),
+    te('te4', 't6', PABLO, 6, 75), te('te5', 't4', PABLO, 2, 240), te('te6', 't4', PABLO, 1, 180),
+    te('te7', 't3', YAMILA, 1, 120), te('te8', 't9', PABLO, 1, 100), te('te9', 't8', PABLO, 2, 210),
+    te('te10', 't7', YAMILA, 0, 45), te('te11', 't22', PABLO, 12, 160),
+  ]
+
+  return { clients, projects, deals, tasks, task_reviews, comments, task_links, ideas, events, payments, activity_log, notifications, messages, task_files: [], time_entries, client_reviews: [] }
 }

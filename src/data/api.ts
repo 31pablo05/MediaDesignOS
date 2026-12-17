@@ -38,6 +38,47 @@ export interface Api {
   /** Resumen del día ya generado (si existe) */
   loadBriefing(userId: string, day: string): Promise<string | null>
   resetDemo?(): void
+  // ---------- Avisos con la app cerrada (Web Push) ----------
+  /** Clave pública para suscribirse (la da la función "avisos"). */
+  pushPublicKey(): Promise<string>
+  savePushSubscription(workspaceId: string, userId: string, sub: PushSub): Promise<void>
+  removePushSubscription(endpoint: string): Promise<void>
+  /** Pide a la función "avisos" que mande el push de estos avisos o de este mensaje. No espera la respuesta. */
+  sendPush(payload: { notification_ids?: string[]; message_id?: string }): void
+  // ---------- Aprobación del cliente (página pública, sin cuenta) ----------
+  clientReviewGet(token: string): Promise<PublicReview>
+  clientReviewAnswer(token: string, decision: 'aprobado' | 'cambios', comment: string, name: string): Promise<PublicReview>
+}
+
+export interface PushSub {
+  endpoint: string
+  p256dh: string
+  auth: string
+  chat: boolean
+  user_agent?: string
+}
+
+/** Lo que ve el cliente en la página de aprobación. */
+export interface PublicReview {
+  task_title: string
+  client_name: string | null
+  version: number
+  status: 'pendiente' | 'aprobado' | 'cambios'
+  comment: string | null
+  client_answer_name: string | null
+  responded_at: string | null
+  expires_at: string
+  expired: boolean
+  files: { kind: 'image' | 'video'; url: string; thumb: string | null; name: string | null; width: number | null; height: number | null }[]
+}
+
+/** Error con el código HTTP (para distinguir "link vencido" de "sin conexión"). */
+export class ApiError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
 }
 
 export interface AssistantRequest {
@@ -242,6 +283,63 @@ const demoApi: Api = {
     writeDemo(buildDemoDB())
     localChange.forEach((cb) => cb('*'))
   },
+  async pushPublicKey() {
+    throw new Error('En modo demo no hay avisos con la app cerrada: se activan con Supabase.')
+  },
+  async savePushSubscription() {},
+  async removePushSubscription() {},
+  sendPush() {},
+  async clientReviewGet(token) {
+    const db = readDemo()
+    const r = db.client_reviews.find((x) => x.token === token)
+    if (!r) throw new ApiError('Este link no existe o fue anulado.', 404)
+    return demoPublicReview(db, r)
+  },
+  async clientReviewAnswer(token, decision, comment, name) {
+    const db = readDemo()
+    const r = db.client_reviews.find((x) => x.token === token)
+    if (!r) throw new ApiError('Este link no existe o fue anulado.', 404)
+    if (new Date(r.expires_at).getTime() < Date.now()) throw new ApiError('Este link venció.', 410)
+    if (r.status !== 'pendiente') throw new ApiError('Ya respondiste este link.', 409)
+    const now = new Date().toISOString()
+    Object.assign(r, { status: decision, comment: comment || null, client_name: name || null, responded_at: now })
+    const task = db.tasks.find((t) => t.id === r.task_id)
+    if (task) {
+      const who = name || 'El cliente'
+      const base = () => ({ id: crypto.randomUUID(), workspace_id: r.workspace_id, created_at: now })
+      const text = decision === 'aprobado' ? `✅ ${who} (cliente) aprobó la versión ${r.version}${comment ? `: ${comment}` : ''}` : `↩ ${who} (cliente) pidió cambios en la versión ${r.version}: ${comment}`
+      db.comments.push({ ...base(), task_id: task.id, author_id: null, message: text })
+      if (decision === 'cambios' && task.current_version === r.version && task.stage === 'aprobado') {
+        Object.assign(task, { stage: 'en_trabajo', current_version: task.current_version + 1, updated_at: now })
+      }
+      const targets = new Set([task.assignee_id, r.created_by].filter(Boolean) as string[])
+      const msg = decision === 'aprobado' ? `✅ El cliente aprobó "${task.title}"` : `↩ El cliente pidió cambios en "${task.title}"`
+      targets.forEach((u) => db.notifications.push({ ...base(), user_id: u, type: decision === 'aprobado' ? 'client_approved' : 'client_changes', entity_type: 'task', entity_id: task.id, message: msg, read_at: null }))
+      db.activity_log.push({ ...base(), user_id: null, entity_type: 'task', entity_id: task.id, action: decision === 'aprobado' ? 'el cliente aprobó' : 'el cliente pidió cambios en', metadata: { title: task.title } })
+    }
+    writeDemo(db)
+    localChange.forEach((cb) => cb('*'))
+    return demoPublicReview(db, r)
+  },
+}
+
+function demoPublicReview(db: DB, r: DB['client_reviews'][number]): PublicReview {
+  const task = db.tasks.find((t) => t.id === r.task_id)
+  const files = db.task_files.filter((f) => f.task_id === r.task_id && f.version === r.version)
+  return {
+    task_title: task?.title ?? 'Tarea',
+    client_name: db.clients.find((c) => c.id === task?.client_id)?.name ?? null,
+    version: r.version,
+    status: r.status,
+    comment: r.comment,
+    client_answer_name: r.client_name,
+    responded_at: r.responded_at,
+    expires_at: r.expires_at,
+    expired: new Date(r.expires_at).getTime() < Date.now(),
+    files: files
+      .filter((f) => demoPieces.has(f.path))
+      .map((f) => ({ kind: f.kind, url: demoPieces.get(f.path)!, thumb: f.thumb_path ? demoPieces.get(f.thumb_path) ?? null : null, name: f.name, width: f.width, height: f.height })),
+  }
 }
 
 // =====================================================================
@@ -452,6 +550,36 @@ const supabaseApi: Api = {
     const { error } = await sb().from('profiles').update(patch).eq('id', userId)
     if (error) throw new Error(error.message)
   },
+  async pushPublicKey() {
+    const { data, error } = await sb().functions.invoke('avisos', { body: { action: 'clave' } })
+    if (error) {
+      if (/not found|404|failed to send/i.test(error.message)) throw new Error('Falta instalar la función "avisos" en Supabase')
+      throw new Error(error.message)
+    }
+    const key = (data as { publicKey?: string })?.publicKey
+    if (!key) throw new Error('Faltan las claves VAPID en los secretos de Supabase')
+    return key
+  },
+  async savePushSubscription(workspaceId, userId, sub) {
+    const { error } = await sb()
+      .from('push_subscriptions')
+      .upsert({ workspace_id: workspaceId, user_id: userId, ...sub }, { onConflict: 'endpoint' })
+    if (error) throw new Error(/does not exist|schema cache/i.test(error.message) ? 'falta correr supabase/ajustes-v0.19.sql' : error.message)
+  },
+  async removePushSubscription(endpoint) {
+    await sb().from('push_subscriptions').delete().eq('endpoint', endpoint)
+  },
+  sendPush(payload) {
+    sb()
+      .functions.invoke('avisos', { body: { action: 'enviar', ...payload } })
+      .catch(() => {})
+  },
+  async clientReviewGet(token) {
+    return await callClientFn('GET', token)
+  },
+  async clientReviewAnswer(token, decision, comment, name) {
+    return await callClientFn('POST', token, { decision, comment, name })
+  },
   presence(workspaceId, userId, onChange) {
     const channel = sb().channel(`mdos-presence-${workspaceId}`, { config: { presence: { key: userId } } })
     channel
@@ -463,6 +591,23 @@ const supabaseApi: Api = {
       sb().removeChannel(channel)
     }
   },
+}
+
+/** Página pública del cliente: habla con la función "cliente" sin sesión. */
+async function callClientFn(method: 'GET' | 'POST', token: string, body?: unknown): Promise<PublicReview> {
+  let res: Response
+  try {
+    res = await fetch(`${SUPABASE_URL}/functions/v1/cliente?token=${encodeURIComponent(token)}`, {
+      method,
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify({ token, ...body }) : undefined,
+    })
+  } catch {
+    throw new ApiError('No hay conexión. Revisá internet y volvé a intentar.', 0)
+  }
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new ApiError((data as { error?: string }).error ?? 'No se pudo abrir el link.', res.status)
+  return data as PublicReview
 }
 
 /** Notifica a la app de la misma pestaña cuando cambia algo en modo demo. */

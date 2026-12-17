@@ -10,6 +10,7 @@ import { useApp } from '../state/store'
 import { openClientForm } from './Clientes'
 import { PaymentForm, PaymentsTable } from './Cobros'
 import { ClientLogo } from './Inicio'
+import { ClientProfitCard } from '../components/ClientProfit'
 
 type Tab = 'resumen' | 'pizarra' | 'proyectos' | 'enlaces' | 'cobros' | 'actividad'
 
@@ -98,6 +99,7 @@ function Resumen({ client, openTasks }: { client: Client; openTasks: number }) {
           <MiniStat label="Proyectos activos" value={projects.length} />
           <MiniStat label="Cobros pendientes" value={pending.length} tone={pending.length ? 'text-amber-600' : undefined} />
         </div>
+        <ClientProfitCard client={client} />
         <Card>
           <CardHeader title="Próximas entregas" icon="calendar" />
           {upcoming.length ? <div className="divide-y divide-slate-100">{upcoming.map((t) => <TaskRow key={t.id} task={t} />)}</div> : <EmptyState icon="calendar" title="Sin entregas con fecha" />}
@@ -399,7 +401,7 @@ function Actividad({ client }: { client: Client }) {
               <button onClick={() => taskIds.has(a.entity_id) && openTask(a.entity_id)} className="flex w-full gap-3 px-5 py-3 text-left hover:bg-slate-50">
                 <Avatar member={member(a.user_id)} size={30} />
                 <span className="text-sm">
-                  <b>{member(a.user_id)?.name}</b> {a.action} <span className="text-slate-600">“{String(a.metadata?.title ?? '')}”</span>
+                  <b>{member(a.user_id)?.name ?? 'El cliente'}</b> {a.user_id ? a.action : a.action.replace(/^el cliente /, '')} <span className="text-slate-600">“{String(a.metadata?.title ?? '')}”</span>
                   <span className="block text-xs text-slate-400">{relativeTime(a.created_at)}</span>
                 </span>
               </button>

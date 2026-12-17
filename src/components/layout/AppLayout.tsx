@@ -8,6 +8,7 @@ import Mascot from '../mascot/Mascot'
 import MiniChat from '../chat/MiniChat'
 import { setMiniChat } from '../../lib/miniChat'
 import UpdateBanner from './UpdateBanner'
+import RunningTimer from './RunningTimer'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { relativeTime } from '../../lib/dates'
 import { useApp } from '../../state/store'
@@ -34,6 +35,7 @@ const WORK = [{ to: '/clientes', label: 'Clientes', icon: 'folder' }]
 const BUSINESS = [
   { to: '/ventas', label: 'Ventas', icon: 'deal' },
   { to: '/cobros', label: 'Cobros', icon: 'money' },
+  { to: '/numeros', label: 'Números', icon: 'chart' },
 ]
 
 export default function AppLayout() {
@@ -223,6 +225,7 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
           <kbd className="hidden rounded border border-slate-200 bg-white px-1.5 text-[11px] text-slate-500 sm:block">Ctrl + K</kbd>
         </button>
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+          <RunningTimer />
           <CreateMenu />
           <AssistantButton />
           <ThemeToggle />

@@ -5,9 +5,12 @@ import './index.css'
 import { captureInstallPrompt } from './lib/install'
 import { applyTheme, watchSystemTheme } from './lib/theme'
 
-captureInstallPrompt()
-applyTheme()
-watchSystemTheme()
+// La página de aprobación del cliente siempre se ve en modo claro y no ofrece instalar la app
+if (!window.location.pathname.startsWith('/aprobar/')) {
+  captureInstallPrompt()
+  applyTheme()
+  watchSystemTheme()
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
