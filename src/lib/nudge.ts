@@ -1,4 +1,4 @@
-import type { DB, Task } from './types'
+import type { DB, Message, Task } from './types'
 
 /** Horas que tiene que esperar quien entregó antes de poder "zumbar" a quien revisa. */
 export const NUDGE_AFTER_HOURS = 24
@@ -45,4 +45,31 @@ export function nudgeState(task: Task, db: Pick<DB, 'activity_log'>, now = Date.
     hoursLeft: Math.max(0, Math.ceil(NUDGE_AFTER_HOURS - elapsed)),
     alreadyNudged: !!last,
   }
+}
+
+// ---------------------------------------------------------------------
+// Zumbido en el Canal: para cuando la otra persona no contesta el chat
+// ---------------------------------------------------------------------
+
+/** Segundos de espera entre un zumbido y otro de la misma persona (para que no sea spam). */
+export const CHAT_BUZZ_COOLDOWN_S = 60
+
+/** Frases que salen al azar si no escribiste nada antes de zumbar. */
+export const CHAT_BUZZ_PHRASES = [
+  '¡Contestame! 😤',
+  '¿Hola? ¿Hay alguien ahí? 👀',
+  '¡Bzzz! Te estoy hablando 📣',
+  'Dale que te estoy esperando ⏳',
+  '¡Despertate y contestá! 🛎️',
+]
+
+export const randomBuzzPhrase = () => CHAT_BUZZ_PHRASES[Math.floor(Math.random() * CHAT_BUZZ_PHRASES.length)]
+
+/** Segundos que faltan para poder volver a zumbar en el Canal (0 = ya se puede). */
+export function chatBuzzWait(messages: Message[], userId: string, now = Date.now()): number {
+  const last = messages
+    .filter((m) => m.kind === 'buzz' && m.author_id === userId)
+    .reduce<string | null>((acc, m) => (!acc || m.created_at > acc ? m.created_at : acc), null)
+  if (!last) return 0
+  return Math.max(0, Math.ceil(CHAT_BUZZ_COOLDOWN_S - (now - new Date(last).getTime()) / 1000))
 }

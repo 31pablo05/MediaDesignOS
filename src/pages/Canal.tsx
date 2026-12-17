@@ -11,6 +11,7 @@ import { messagePreview } from '../lib/messages'
 import { setMiniChat } from '../lib/miniChat'
 import type { Message, MessageReply } from '../lib/types'
 import { errorText, useApp } from '../state/store'
+import { buzzScreen } from '../lib/alerts'
 
 const EMOJIS = ['👍', '👌', '🙌', '👏', '🔥', '💯', '✅', '❌', '⚠️', '⏰', '📌', '📷', '🎬', '🎨', '💡', '🚀', '😂', '😅', '😍', '🥳', '😮', '🤔', '😴', '☕', '❤️', '💪', '🙏', '👀']
 const MAX_AUDIO_SECONDS = 180
@@ -299,6 +300,16 @@ function MessageRow({
             <div className={`${bubble} px-3 py-2`}>
               {quoteBlock}
               <VoicePlayer m={m} mine={mine} />
+              {taskChip}
+            </div>
+          )}
+
+          {kind === 'buzz' && (
+            <div className={`${Date.now() - new Date(m.created_at).getTime() < 60_000 ? 'mdos-zumbido-bubble' : ''} rounded-2xl border-2 border-amber-300 bg-amber-50 px-3.5 py-2 text-left text-sm text-amber-950 ${mine ? 'rounded-tr-sm' : 'rounded-tl-sm'}`}>
+              <p className="mb-0.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-700">
+                <Icon name="bell" size={13} /> {mine ? 'Mandaste un zumbido' : `${member(m.author_id)?.name ?? 'Te'} te zumbó`}
+              </p>
+              <div className="whitespace-pre-wrap break-words font-medium">{m.body}</div>
               {taskChip}
             </div>
           )}
@@ -636,6 +647,24 @@ function Composer({
     }
   }
 
+  /** Zumbido: si hay algo escrito, va como texto; si no, una frase al azar. */
+  const buzz = async () => {
+    if (sending) return
+    setSending(true)
+    try {
+      const ok = await actions.sendBuzz(body, linked)
+      if (ok) {
+        setBody('')
+        setTaskId('')
+        buzzScreen()
+      }
+    } catch {
+      /* el aviso ya lo muestra el guardado */
+    } finally {
+      setSending(false)
+    }
+  }
+
   const sendFiles = async (files: File[]) => {
     const list = files.filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'))
     if (!list.length || upload) return
@@ -806,6 +835,15 @@ function Composer({
             aria-label="Mandar foto o video"
           >
             <Icon name="paperclip" size={19} />
+          </button>
+          <button
+            onClick={buzz}
+            disabled={sending}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-amber-100 hover:text-amber-700 disabled:opacity-40"
+            title="Mandar un zumbido: le sacude la pantalla y le suena. Si escribís algo antes, va como texto del zumbido."
+            aria-label="Mandar un zumbido"
+          >
+            <Icon name="bell" size={19} />
           </button>
           <textarea
             ref={textRef}

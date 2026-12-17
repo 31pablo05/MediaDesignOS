@@ -12,6 +12,8 @@ export function messagePreview(m: Message): string {
       return caption ? `🎬 ${caption}` : '🎬 Video'
     case 'audio':
       return `🎤 Audio${m.attachment?.duration ? ` (${formatDuration(m.attachment.duration)})` : ''}`
+    case 'buzz':
+      return `🔔 Zumbido${caption ? `: ${caption}` : ''}`
     case 'sticker':
       return `Sticker ${stickerById(m.attachment?.sticker)?.label ?? ''}`.trim()
     default:

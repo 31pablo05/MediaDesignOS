@@ -158,7 +158,7 @@ export interface Notification extends Base {
   read_at: string | null
 }
 
-export type MessageKind = 'text' | 'image' | 'video' | 'audio' | 'sticker'
+export type MessageKind = 'text' | 'image' | 'video' | 'audio' | 'sticker' | 'buzz'
 
 export interface MessageAttachment {
   /** Ruta en la carpeta privada "piezas" (fotos, videos y audios) */
