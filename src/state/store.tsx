@@ -5,6 +5,7 @@ import { TABLES, type Message, type MessageReply, type CalEvent, type Client, ty
 import Login from '../pages/Login'
 import { LogoMark } from '../components/ui'
 import { prepareFile } from '../lib/media'
+import { NUDGE_AFTER_HOURS, nudgeState } from '../lib/nudge'
 
 type Toast = { id: number; message: string; tone: 'ok' | 'error' }
 
@@ -591,6 +592,20 @@ function buildActions({ db, me, members, store, toast, workspaceId }: ActionDeps
       notify(reviewer, 'review_requested', task.id, `${me.name} te envió "${task.title}" (v${task.current_version}) a revisión`)
       log('task', task.id, 'envió a revisión', task.title)
       toast(`Enviada a revisión — ${members.find((m) => m.id === reviewer)?.name ?? ''}`)
+    },
+
+    /** "Zumbido": quien entregó le recuerda a quien revisa que falta su devolución (pasadas 24 hs). */
+    async nudgeReview(task: Task) {
+      if (task.stage !== 'revision' || !task.reviewer_id || task.reviewer_id === me.id) return
+      const state = nudgeState(task, db)
+      if (!state?.ready) {
+        toast(`Podés zumbar en ${state?.hoursLeft ?? NUDGE_AFTER_HOURS} hs`, 'error')
+        return
+      }
+      const days = state.waitingHours >= 48 ? `${Math.floor(state.waitingHours / 24)} días` : `${state.waitingHours} hs`
+      notify(task.reviewer_id, 'nudge', task.id, `🔔 ¡Bzzz! ${me.name} te recuerda que todavía no le diste tu devolución de "${task.title}" (espera hace ${days}). ¿Le das una mirada así avanza?`)
+      log('task', task.id, 'zumbó', task.title)
+      toast(`Zumbido enviado a ${members.find((m) => m.id === task.reviewer_id)?.name ?? 'quien revisa'} 🔔`)
     },
 
     async approve(task: Task, exceptionReason?: string) {

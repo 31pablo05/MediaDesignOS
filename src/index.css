@@ -35,3 +35,12 @@ body {
 .grid > * {
   min-width: 0;
 }
+
+/* Zumbido: la app se sacude cuando te recuerdan una revisión pendiente */
+@keyframes mdos-zumbido {
+  0%, 100% { transform: translate(0, 0); }
+  10%, 50%, 90% { transform: translate(-6px, 2px) rotate(-0.4deg); }
+  30%, 70% { transform: translate(6px, -2px) rotate(0.4deg); }
+}
+.mdos-zumbido { animation: mdos-zumbido 0.85s ease-in-out; }
+@media (prefers-reduced-motion: reduce) { .mdos-zumbido { animation: none; } }

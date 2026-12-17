@@ -50,11 +50,12 @@ export function unlockAudio() {
   if (c && c.state === 'suspended') c.resume().catch(() => {})
 }
 
-/** chat = dos notas cortas y suaves · alert = tres notas (pedidos, revisiones, cambios) */
-export function playTone(kind: 'chat' | 'alert' = 'chat') {
+/** chat = dos notas cortas y suaves · alert = tres notas (pedidos, revisiones, cambios) · buzz = zumbido */
+export function playTone(kind: 'chat' | 'alert' | 'buzz' = 'chat') {
   const c = audio()
   if (!c) return
   if (c.state === 'suspended') c.resume().catch(() => {})
+  if (kind === 'buzz') return playBuzz(c)
   const notes = kind === 'chat' ? [880, 1318.5] : [659.3, 880, 1174.7]
   const now = c.currentTime + 0.02
   notes.forEach((freq, i) => {
@@ -70,6 +71,39 @@ export function playTone(kind: 'chat' | 'alert' = 'chat') {
     osc.start(t)
     osc.stop(t + 0.35)
   })
+}
+
+/** Zumbido: tres "bzz" graves y ásperos, para que se note que es un recordatorio. */
+function playBuzz(c: AudioContext) {
+  const now = c.currentTime + 0.02
+  for (let i = 0; i < 3; i++) {
+    const t = now + i * 0.22
+    const osc = c.createOscillator()
+    const gain = c.createGain()
+    osc.type = 'sawtooth'
+    osc.frequency.setValueAtTime(150, t)
+    osc.frequency.linearRampToValueAtTime(110, t + 0.16)
+    gain.gain.setValueAtTime(0.0001, t)
+    gain.gain.exponentialRampToValueAtTime(0.16, t + 0.02)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18)
+    osc.connect(gain).connect(c.destination)
+    osc.start(t)
+    osc.stop(t + 0.2)
+  }
+}
+
+/** Zumbido en pantalla: la app se sacude y, en el celu, vibra. */
+export function buzzScreen() {
+  try {
+    navigator.vibrate?.([180, 90, 180, 90, 260])
+  } catch {
+    /* ignore */
+  }
+  const root = document.getElementById('root') ?? document.body
+  root.classList.remove('mdos-zumbido')
+  void root.offsetWidth // reinicia la animación si llegan dos seguidos
+  root.classList.add('mdos-zumbido')
+  setTimeout(() => root.classList.remove('mdos-zumbido'), 900)
 }
 
 // ---------------------------------------------------------------------

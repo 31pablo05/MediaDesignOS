@@ -3,7 +3,7 @@ import { messagePreview } from '../../lib/messages'
 import { mascotSay } from '../../lib/mascot'
 import { chatOnScreen, useMiniChat } from '../../lib/miniChat'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { getAlertPrefs, playTone, registerServiceWorker, showSystemNotification, unlockAudio } from '../../lib/alerts'
+import { buzzScreen, getAlertPrefs, playTone, registerServiceWorker, showSystemNotification, unlockAudio } from '../../lib/alerts'
 import { useApp } from '../../state/store'
 
 const APP_TITLE = 'MediaDesign OS'
@@ -87,16 +87,18 @@ export default function LiveAlerts() {
     const unread = fresh.filter((n) => !n.read_at)
     if (unread.length === 0) return
     const prefs = getAlertPrefs()
-    if (prefs.sound) playTone('alert')
+    const buzz = unread.some((n) => n.type === 'nudge')
+    if (prefs.sound) playTone(buzz ? 'buzz' : 'alert')
+    if (buzz) buzzScreen()
     {
       const last = unread[unread.length - 1]
       const url = last.entity_type === 'task' && last.entity_id ? `/?tarea=${last.entity_id}` : undefined
-      mascotSay({ text: last.message, to: url, mood: /aprob/i.test(last.message) ? 'happy' : 'surprised', seconds: 10 })
+      mascotSay({ text: last.message, to: url, mood: /aprob/i.test(last.message) ? 'happy' : 'surprised', seconds: last.type === 'nudge' ? 14 : 10 })
     }
     if (prefs.system && document.visibilityState !== 'visible') {
       const last = unread[unread.length - 1]
       const url = last.entity_type === 'task' && last.entity_id ? `/?tarea=${last.entity_id}` : '/'
-      showSystemNotification(APP_TITLE, last.message, url, `mdos-aviso-${last.id}`)
+      showSystemNotification(last.type === 'nudge' ? '🔔 Zumbido — MediaDesign OS' : APP_TITLE, last.message, url, `mdos-aviso-${last.id}`)
     }
   }, [db.notifications, userId])
 
