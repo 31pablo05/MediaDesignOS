@@ -6,6 +6,7 @@ import { useApp } from '../../state/store'
 import { Avatar, Badge, Button, Drawer, Icon, Input, Modal, Select, Textarea } from '../ui'
 import { PiecesPanel } from './Pieces'
 import { openAssistant } from '../assistant/Assistant'
+import { nudgeState } from '../../lib/nudge'
 
 export default function TaskDrawer() {
   const { openTaskId, openTask, db } = useApp()
@@ -166,6 +167,7 @@ function FlowPanel({ task }: { task: Task }) {
                 <p className="flex-1 text-sm text-slate-500">
                   Esperando la revisión de <b className="text-slate-700">{reviewer?.name ?? '—'}</b>.
                 </p>
+                <NudgeButton task={task} />
                 {me.role === 'admin' && (
                   <Button variant="secondary" size="sm" onClick={() => setExceptionOpen(true)}>
                     Aprobar como excepción
@@ -188,6 +190,36 @@ function FlowPanel({ task }: { task: Task }) {
       <ChangesModal open={changesOpen} onClose={() => setChangesOpen(false)} onSend={(c) => actions.requestChanges(task, c)} />
       <ExceptionModal open={exceptionOpen} onClose={() => setExceptionOpen(false)} reviewerName={reviewer?.name ?? 'el revisor'} onConfirm={(r) => actions.approve(task, r)} />
     </section>
+  )
+}
+
+/**
+ * "Zumbido": si quien revisa no da su devolución en 24 hs, quien entregó
+ * le puede mandar un aviso con sonido y vibración. Se puede repetir cada 24 hs.
+ */
+function NudgeButton({ task }: { task: Task }) {
+  const { actions, db, me, member } = useApp()
+  const [, tick] = useState(0)
+  // se recalcula cada minuto para que el botón se habilite solo al cumplirse las 24 hs
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 60_000)
+    return () => clearInterval(id)
+  }, [])
+  const state = nudgeState(task, db)
+  if (!state || !task.reviewer_id || task.reviewer_id === me.id) return null
+  const name = member(task.reviewer_id)?.name ?? 'quien revisa'
+  if (!state.ready) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs text-slate-400" title={`Si en ${state.hoursLeft} hs sigue sin devolución, vas a poder mandarle un zumbido`}>
+        <Icon name="bell" size={13} />
+        {state.alreadyNudged ? `Zumbido enviado · otro en ${state.hoursLeft} hs` : `Zumbido disponible en ${state.hoursLeft} hs`}
+      </span>
+    )
+  }
+  return (
+    <Button variant="secondary" size="sm" onClick={() => actions.nudgeReview(task)} title={`Lleva ${state.waitingHours} hs esperando. Le llega a ${name} con sonido y vibración.`}>
+      <Icon name="bell" size={14} /> {state.alreadyNudged ? 'Zumbar de nuevo' : `Zumbar a ${name}`}
+    </Button>
   )
 }
 
